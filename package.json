@@ -1,17 +1,15 @@
 {
-  "name": "sydf3-divination",
-  "version": "0.1.0",
+  "name": "sydf-dist-hub",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "build:android": "vite build --mode android && cap sync android",
+    "build:assets": "node scripts/build-assets.mjs",
+    "build:assets:manifest": "node scripts/build-assets.mjs --manifest-only",
+    "sync:web": "node scripts/sync-web-dist.mjs",
+    "build:android": "node scripts/sync-web-dist.mjs && cap sync android",
     "android:open": "cap open android",
-    "preview": "vite preview",
-    "typecheck": "vue-tsc --noEmit",
-    "test": "vitest run",
-    "sync:mingyu-v2": "node scripts/sync-mingyu-v2.mjs"
+    "docker:start": "node docker/server.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.0",
@@ -19,18 +17,11 @@
     "@capacitor/app-launcher": "^8.0.1",
     "@capacitor/core": "^8.5.0",
     "@capacitor/keyboard": "^8.0.5",
-    "@capacitor/status-bar": "^8.0.3",
-    "lucide-vue-next": "^0.468.0",
-    "marked": "^16.4.2",
-    "vue": "^3.5.22"
+    "@capacitor/status-bar": "^8.0.3"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.5.0",
     "@types/node": "^22.10.5",
-    "@vitejs/plugin-vue": "^5.2.1",
-    "typescript": "^5.7.2",
-    "vite": "^6.0.5",
-    "vitest": "^4.1.10",
-    "vue-tsc": "^2.2.0"
+    "typescript": "^5.7.2"
   }
 }

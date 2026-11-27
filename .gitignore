@@ -43,3 +43,7 @@ Thumbs.db
 
 # Local mingyu-core packages are temporary and are not committed
 vendor/*.tgz
+web-dist/
+assets-dist/
+docker/data/
+docker/.env

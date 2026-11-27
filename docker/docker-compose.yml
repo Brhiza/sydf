@@ -1,0 +1,23 @@
+services:
+  sydf:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        VITE_APP_NAME: ${VITE_APP_NAME:-时月东方}
+        VITE_APP_ORIGIN: ${VITE_APP_ORIGIN:-https://sydf.cc}
+        VITE_ASSET_ORIGIN: ${VITE_ASSET_ORIGIN:-https://assets.sydf.cc}
+        VITE_DEFAULT_THEME: ${VITE_DEFAULT_THEME:-yue}
+    container_name: sydf
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${PORT:-3000}:3000'
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/sydf/data
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3

@@ -3,36 +3,20 @@ name: 安卓安装包
 on:
   workflow_dispatch:
     inputs:
-      sync_release_version:
-        description: '仅补同步已存在的正式版本，例如 0.1.4；留空则执行普通构建'
+      mingyu_ref:
+        description: '命语主仓分支或标签（默认 main）'
         required: false
+        default: 'main'
         type: string
-  pull_request:
-    paths:
-      - '.github/workflows/android.yml'
-      - 'android/**'
-      - 'src/**'
-      - 'public/**'
-      - 'index.html'
-      - 'capacitor.config.ts'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'vite.config.ts'
-      - '.env.android'
   push:
     branches: [main]
     tags: ['v*']
     paths:
       - '.github/workflows/android.yml'
       - 'android/**'
-      - 'src/**'
-      - 'public/**'
-      - 'index.html'
+      - 'scripts/sync-web-dist.mjs'
       - 'capacitor.config.ts'
       - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'vite.config.ts'
-      - '.env.android'
 
 permissions:
   contents: read
@@ -44,15 +28,28 @@ concurrency:
 jobs:
   build:
     name: 编译 APK
-    if: github.event_name != 'workflow_dispatch' || inputs.sync_release_version == ''
     runs-on: ubuntu-latest
     outputs:
       has_signing: ${{ steps.signing-status.outputs.available }}
     env:
       HAS_ANDROID_SIGNING: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && 'true' || 'false' }}
     steps:
-      - name: 检出代码
-        uses: actions/checkout@v7
+      - name: 检出发行仓（跳过大体积图片目录）
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            android
+            scripts
+            capacitor.config.ts
+            package.json
+            .github
+
+      - name: 检出命语主仓
+        uses: actions/checkout@v4
+        with:
+          repository: Brhiza/mingyu
+          ref: ${{ inputs.mingyu_ref || 'main' }}
+          path: mingyu-src
 
       - name: 设置安装包版本
         shell: bash
@@ -60,13 +57,9 @@ jobs:
           echo "ANDROID_VERSION_CODE=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
           if [[ "$GITHUB_REF_TYPE" == 'tag' ]]; then
             version="${GITHUB_REF_NAME#v}"
-            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-              echo "标签必须使用 v1.2.3 形式，当前为：$GITHUB_REF_NAME" >&2
-              exit 1
-            fi
             echo "ANDROID_VERSION_NAME=$version" >> "$GITHUB_ENV"
           else
-            echo "ANDROID_VERSION_NAME=0.1.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+            echo "ANDROID_VERSION_NAME=0.2.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
           fi
 
       - name: 记录签名状态
@@ -74,39 +67,36 @@ jobs:
         shell: bash
         run: echo "available=${HAS_ANDROID_SIGNING}" >> "$GITHUB_OUTPUT"
 
-      - name: 安装 pnpm
-        uses: pnpm/action-setup@v6
+      - name: 安装 pnpm 与 Node.js
+        uses: pnpm/action-setup@v4
         with:
-          version: 10
+          version: 11.25.0
 
-      - name: 设置 Node.js
-        uses: actions/setup-node@v7
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
 
-      - name: 设置 JDK
-        uses: actions/setup-java@v5
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      - name: 设置 Android SDK
-        uses: android-actions/setup-android@v4
+      - uses: android-actions/setup-android@v3
 
-      - name: 设置 Gradle 缓存
-        uses: gradle/actions/setup-gradle@v6
+      - name: 构建主仓前端并同步 Capacitor
+        env:
+          MINGYU_SOURCE_DIR: ${{ github.workspace }}/mingyu-src/v2-next
+          VITE_APP_NAME: 时月东方
+          VITE_APP_ORIGIN: https://sydf.cc
+          VITE_ASSET_ORIGIN: https://assets.sydf.cc
+          VITE_DEFAULT_THEME: yue
+        run: |
+          pnpm --dir mingyu-src/v2-next install --frozen-lockfile
+          npm install --no-audit --no-fund
+          npm run build:android
+          chmod +x android/gradlew
 
-      - name: 安装前端依赖
-        run: pnpm install --frozen-lockfile
-
-      - name: 同步 Capacitor 工程
-        run: pnpm build:android
-
-      - name: 授予 Gradle 包装器执行权限
-        run: chmod +x android/gradlew
-
-      - name: 准备可选发布签名
+      - name: 准备签名密钥
         if: env.HAS_ANDROID_SIGNING == 'true'
         working-directory: android
         env:
@@ -123,16 +113,23 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > signing.properties
 
-      - name: 编译调试 APK
+      - name: 编译调试与正式 APK
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug
+        run: |
+          ./gradlew --no-daemon assembleDebug
+          if [[ "$HAS_ANDROID_SIGNING" == 'true' ]]; then
+            ./gradlew --no-daemon assembleRelease bundleRelease
+          fi
 
-      - name: 编译签名发布包
+      - name: 校验包名与签名证书
         if: env.HAS_ANDROID_SIGNING == 'true'
-        working-directory: android
-        run: ./gradlew --no-daemon assembleRelease bundleRelease
+        run: |
+          BUILD_TOOLS_DIR="$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)"
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$APK"
+          "$BUILD_TOOLS_DIR/aapt" dump badging "$APK" | grep "name='cc.sydf.app'"
 
-      - name: 整理构建产物
+      - name: 整理产物并上传
         shell: bash
         run: |
           mkdir -p artifacts
@@ -143,71 +140,50 @@ jobs:
           fi
           sha256sum artifacts/* > artifacts/SHA256SUMS.txt
 
-      - name: 上传安卓安装包
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v4
         with:
           name: shiyue-dongfang-android-${{ github.run_number }}
           path: artifacts/
-          if-no-files-found: error
           retention-days: 14
 
   release:
-    name: 发布安卓正式版
+    name: 发布正式版
     if: startsWith(github.ref, 'refs/tags/') && needs.build.outputs.has_signing == 'true'
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: 下载签名构建产物
-        uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v4
         with:
           name: shiyue-dongfang-android-${{ github.run_number }}
           path: release-artifacts
 
-      - name: 创建 GitHub Release
+      - name: 发布 GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" \
-              release-artifacts/*-release.apk \
-              release-artifacts/*-release.aab \
-              release-artifacts/SHA256SUMS.txt \
-              --repo "$GITHUB_REPOSITORY" \
-              --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" \
-              release-artifacts/*-release.apk \
-              release-artifacts/*-release.aab \
-              release-artifacts/SHA256SUMS.txt \
-              --repo "$GITHUB_REPOSITORY" \
-              --verify-tag \
-              --generate-notes \
-              --title "时月东方 ${GITHUB_REF_NAME#v}"
-          fi
+          gh release create "$GITHUB_REF_NAME" \
+            release-artifacts/*-release.apk \
+            release-artifacts/*-release.aab \
+            release-artifacts/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --generate-notes \
+            --title "时月东方 ${GITHUB_REF_NAME#v}"
 
-      - name: 同步到统一 APK 分发
+      - name: 同步到应用分发站
+        if: env.APP_RELEASE_PUBLISH_TOKEN != ''
         env:
           APP_RELEASE_PUBLISH_TOKEN: ${{ secrets.APP_RELEASE_PUBLISH_TOKEN }}
-          APP_RELEASE_ORIGIN_IP: ${{ secrets.APP_RELEASE_ORIGIN_IP }}
+          APP_RELEASE_BASE_URL: ${{ secrets.APP_RELEASE_BASE_URL || 'https://dl.sydf.cc' }}
           GH_TOKEN: ${{ github.token }}
-        shell: bash
         run: |
-          if [[ -z "$APP_RELEASE_PUBLISH_TOKEN" ]]; then
-            echo "缺少 APP_RELEASE_PUBLISH_TOKEN，已停止发布。" >&2
-            exit 1
-          fi
-          if [[ -z "$APP_RELEASE_ORIGIN_IP" ]]; then
-            echo "缺少 APP_RELEASE_ORIGIN_IP，已停止发布。" >&2
-            exit 1
-          fi
           version="${GITHUB_REF_NAME#v}"
           apk="release-artifacts/shiyue-dongfang-${version}-release.apk"
           apk_name="$(basename "$apk")"
           asset_url="https://github.com/Brhiza/sydf/releases/download/${GITHUB_REF_NAME}/${apk_name}"
           release_url="https://github.com/Brhiza/sydf/releases/tag/${GITHUB_REF_NAME}"
-          release_notes="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq '.body // ""')"
           jq -n \
             --arg version "$version" \
             --argjson versionCode "$GITHUB_RUN_NUMBER" \
@@ -215,119 +191,11 @@ jobs:
             --arg sha256 "$(sha256sum "$apk" | cut -d' ' -f1)" \
             --arg assetUrl "$asset_url" \
             --arg releaseUrl "$release_url" \
-            --arg releaseNotes "$release_notes" \
-            '{version: $version, versionCode: $versionCode, channel: "latest", fileName: $fileName, sha256: $sha256, assetUrl: $assetUrl, releaseUrl: $releaseUrl, releaseNotes: $releaseNotes}' \
-            > release-artifacts/app-release-payload.json
-          curl --fail-with-body --retry 3 --retry-all-errors \
-            --resolve "download.aov.cc:443:${APP_RELEASE_ORIGIN_IP}" \
-            --request POST \
-            --header "Authorization: Bearer ${APP_RELEASE_PUBLISH_TOKEN}" \
-            --header "Content-Type: application/json" \
-            --data-binary @release-artifacts/app-release-payload.json \
-            https://download.aov.cc/v1/publish/shiyue-dongfang
-
-      - name: 同步正式包到 R2
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.R2_RELEASES_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_RELEASES_ACCOUNT_ID }}
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          apk="release-artifacts/shiyue-dongfang-${version}-release.apk"
-          aab="release-artifacts/shiyue-dongfang-${version}-release.aab"
-          test -s "$apk"
-          test -s "$aab"
-          npx --yes wrangler@4.125.0 r2 object put "sydf-releases/android/${version}/shiyue-dongfang-${version}.apk" --file "$apk" --remote --content-type application/vnd.android.package-archive
-          npx --yes wrangler@4.125.0 r2 object put "sydf-releases/android/${version}/shiyue-dongfang-${version}.aab" --file "$aab" --remote --content-type application/octet-stream
-          cp release-artifacts/SHA256SUMS.txt release-artifacts/r2-SHA256SUMS.txt
-          npx --yes wrangler@4.125.0 r2 object put "sydf-releases/android/${version}/SHA256SUMS.txt" --file release-artifacts/r2-SHA256SUMS.txt --remote --content-type text/plain
-          github_url="https://github.com/Brhiza/sydf/releases/download/v${version}/$(basename "$apk")"
-          default_url="https://download.aov.cc/apps/shiyue-dongfang/android/${version}/$(basename "$apk")"
-          r2_url="https://sydf.cc/api/app-download?version=${version}"
-          jq -n \
-            --arg version "$version" \
-            --arg downloadUrl "$default_url" \
-            --arg githubUrl "$github_url" \
-            --arg r2Url "$r2_url" \
-            --arg sha256 "$(sha256sum "$apk" | cut -d' ' -f1)" \
-            --arg publishedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            '{
-              version: $version,
-              downloadUrl: $downloadUrl,
-              downloadRoutes: [
-                {id: "rng-cdn", label: "默认 · 官方下载", url: $downloadUrl, priority: 1},
-                {id: "github", label: "备用 · GitHub", url: $githubUrl, priority: 2},
-                {id: "r2", label: "备用 · R2", url: $r2Url, priority: 3}
-              ],
-              sha256: $sha256,
-              publishedAt: $publishedAt
-            }' \
-            > release-artifacts/latest.json
-          npx --yes wrangler@4.125.0 r2 object put "sydf-releases/android/latest.json" --file release-artifacts/latest.json --remote --content-type application/json
-
-  sync-release:
-    name: 补同步安卓正式版
-    if: github.event_name == 'workflow_dispatch' && inputs.sync_release_version != ''
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: 核对目标版本
-        env:
-          REQUESTED_VERSION: ${{ inputs.sync_release_version }}
-        shell: bash
-        run: |
-          if [[ ! "$REQUESTED_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-            echo "版本号必须使用 1.2.3 形式，当前为：$REQUESTED_VERSION" >&2
-            exit 1
-          fi
-          echo "RELEASE_VERSION=$REQUESTED_VERSION" >> "$GITHUB_ENV"
-
-      - name: 下载并校验正式产物
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          mkdir -p release-artifacts
-          gh release download "v${RELEASE_VERSION}" \
-            --repo "$GITHUB_REPOSITORY" \
-            --pattern "shiyue-dongfang-${RELEASE_VERSION}-release.apk" \
-            --pattern "shiyue-dongfang-${RELEASE_VERSION}-release.aab" \
-            --pattern 'SHA256SUMS.txt' \
-            --dir release-artifacts
-          sed 's#  artifacts/#  release-artifacts/#' release-artifacts/SHA256SUMS.txt \
-            | grep -E -- '-release\.(apk|aab)$' \
-            | sha256sum -c -
-
-      - name: 补同步正式包到 R2
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.R2_RELEASES_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_RELEASES_ACCOUNT_ID }}
-        shell: bash
-        run: |
-          apk="release-artifacts/shiyue-dongfang-${RELEASE_VERSION}-release.apk"
-          aab="release-artifacts/shiyue-dongfang-${RELEASE_VERSION}-release.aab"
-          npx --yes wrangler@4.125.0 r2 object put "sydf-releases/android/${RELEASE_VERSION}/shiyue-dongfang-${RELEASE_VERSION}.apk" --file "$apk" --remote --content-type application/vnd.android.package-archive
-          npx --yes wrangler@4.125.0 r2 object put "sydf-releases/android/${RELEASE_VERSION}/shiyue-dongfang-${RELEASE_VERSION}.aab" --file "$aab" --remote --content-type application/octet-stream
-          npx --yes wrangler@4.125.0 r2 object put "sydf-releases/android/${RELEASE_VERSION}/SHA256SUMS.txt" --file release-artifacts/SHA256SUMS.txt --remote --content-type text/plain
-          github_url="https://github.com/Brhiza/sydf/releases/download/v${RELEASE_VERSION}/$(basename "$apk")"
-          default_url="https://download.aov.cc/apps/shiyue-dongfang/android/${RELEASE_VERSION}/$(basename "$apk")"
-          r2_url="https://sydf.cc/api/app-download?version=${RELEASE_VERSION}"
-          jq -n \
-            --arg version "$RELEASE_VERSION" \
-            --arg downloadUrl "$default_url" \
-            --arg githubUrl "$github_url" \
-            --arg r2Url "$r2_url" \
-            --arg sha256 "$(sha256sum "$apk" | cut -d' ' -f1)" \
-            --arg publishedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            '{
-              version: $version,
-              downloadUrl: $downloadUrl,
-              downloadRoutes: [
-                {id: "rng-cdn", label: "默认 · 官方下载", url: $downloadUrl, priority: 1},
-                {id: "github", label: "备用 · GitHub", url: $githubUrl, priority: 2},
-                {id: "r2", label: "备用 · R2", url: $r2Url, priority: 3}
-              ],
-              sha256: $sha256,
-              publishedAt: $publishedAt
-            }' > release-artifacts/latest.json
-          npx --yes wrangler@4.125.0 r2 object put "sydf-releases/android/latest.json" --file release-artifacts/latest.json --remote --content-type application/json
+            '{version: $version, versionCode: $versionCode, channel: "latest", fileName: $fileName, sha256: $sha256, assetUrl: $assetUrl, releaseUrl: $releaseUrl, visibility: "public"}' \
+            > payload.json
+          curl --fail-with-body --retry 3 \
+            -X POST \
+            -H "Authorization: Bearer ${APP_RELEASE_PUBLISH_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data-binary @payload.json \
+            "${APP_RELEASE_BASE_URL}/v1/publish/shiyue-dongfang"
