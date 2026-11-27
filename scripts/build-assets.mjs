@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootDir = join(__dirname, '..');
 const assetsPublicDir = join(rootDir, 'assets/public');
+const skinsConfigPath = join(rootDir, 'assets/skins.json');
 const outDir = join(rootDir, 'assets-dist');
 const manifestOnly = process.argv.includes('--manifest-only');
 
@@ -80,7 +81,18 @@ if (existsSync(lenormandDir)) {
   }
 }
 
-const manifest = { version: 1, packages };
+const skinsMeta = existsSync(skinsConfigPath)
+  ? JSON.parse(readFileSync(skinsConfigPath, 'utf8'))
+  : {};
+
+const manifest = {
+  version: 1,
+  ...(Array.isArray(skinsMeta.skins) ? { skins: skinsMeta.skins } : {}),
+  ...(skinsMeta.packageLabels && typeof skinsMeta.packageLabels === 'object'
+    ? { packageLabels: skinsMeta.packageLabels }
+    : {}),
+  packages,
+};
 const manifestJson = JSON.stringify(manifest, null, 2) + '\n';
 const headersText = `/*
   Access-Control-Allow-Origin: *
