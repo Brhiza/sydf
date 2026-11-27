@@ -1,5 +1,5 @@
 import type { WesternCardResult, WesternDeckType, WesternSpreadType } from './tarot';
-import { LENORMAND_CARDS, LENORMAND_SPREADS } from 'mingyu-core/divination/lenormand';
+import { LENORMAND_DATA } from 'mingyu-v2/decks';
 import { SHI_ORACLE_CARDS, SHIYUE_ORACLE_CARDS } from './shiyueOracle';
 import { getWesternThemeCardImageUrl, resolveDivinationThemeId } from './divinationTheme';
 
@@ -17,17 +17,29 @@ const oracleSpreads: Partial<Record<WesternSpreadType, { name: string; positions
 };
 
 const spreadDescriptions: Record<WesternSpreadType, string> = {
-  single: '聚焦当下最重要的线索', three: '梳理起因、现状与走向', five: '从五个位置看完整进展',
-  relationship: '看双方状态与关系走向', decision: '比较两种选择的后续发展', nine: '以中心牌为主轴观察全局',
+  single: '聚焦当下最重要的线索',
+  three: '梳理起因、现状与走向',
+  five: '从五个位置看完整进展',
+  relationship: '看双方状态与关系走向',
+  decision: '比较两种选择的后续发展',
+  nine: '以中心牌为主轴观察全局',
+  element: '按四元素观察结构分布',
+  grandTableau: '36张完整大牌阵全景解析',
 };
 
 export function getWesternSpreadOptions(deckType: Exclude<WesternDeckType, 'tarot'>): WesternSpreadOption[] {
   const values: WesternSpreadType[] = deckType === 'lenormand'
-    ? ['single', 'three', 'five', 'relationship', 'decision', 'nine']
+    ? ['single', 'three', 'five', 'relationship', 'decision', 'nine', 'element', 'grandTableau']
     : ['single', 'three'];
   return values.map((value) => {
-    const spread = deckType === 'lenormand' ? LENORMAND_SPREADS[value] : oracleSpreads[value]!;
-    return { value, label: spread.name, count: spread.positions.length, description: spreadDescriptions[value], positions: [...spread.positions] };
+    const spread = deckType === 'lenormand' ? LENORMAND_DATA.spreads[value] : oracleSpreads[value]!;
+    return {
+      value,
+      label: spread.name,
+      count: spread.positions.length,
+      description: spreadDescriptions[value],
+      positions: [...spread.positions],
+    };
   });
 }
 
@@ -35,7 +47,7 @@ export function getLenormandImageUrl(id: number) {
   return getWesternThemeCardImageUrl('lenormand', id);
 }
 
-export const lenormandDeck: readonly WesternCardResult[] = LENORMAND_CARDS.map(card => ({
+export const lenormandDeck: readonly WesternCardResult[] = LENORMAND_DATA.cards.map(card => ({
   ...card,
   position: '',
   reversed: false,

@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Hash, Hand, RotateCcw, Sparkles } from 'lucide-vue-next';
-import { buildDivinationPrompt } from 'mingyu-core/prompt/divination';
-import { drawLenormandSpread } from 'mingyu-core/divination/lenormand';
+import { runV2 } from '../lib/mingyuV2';
 import type { AiCustomConfig, AiPreferences } from '../lib/ai';
 import type { WesternCardReadingResult, WesternDeckType, WesternInterpretationPayload, WesternSpreadType } from '../lib/tarot';
 import { getWesternDeck, getWesternSpreadOptions } from '../lib/westernDecks';
@@ -167,9 +166,23 @@ async function resolveReading(animated = false) {
     const ids = selectedSlots.value.map(slot => shuffledIds.value[slot - 1]!).filter(Boolean);
     if (ids.length !== spread.value.count) throw new Error('抽取的牌面不完整，请重新抽牌。');
     if (props.deckType === 'lenormand') {
-      const result = drawLenormandSpread(props.initialSpread as Parameters<typeof drawLenormandSpread>[0], { manualCardIds: ids });
-      reading.value = { deckType: 'lenormand', deckName: '雷诺曼', spreadType: result.spreadType, spreadName: result.spreadName,
-        cards: result.cards.map((card) => {
+      const schools = resolvePromptSchoolIds('lenormand', props.preferences?.displayLevel, props.preferences?.promptSchoolChoices);
+      const v2Res = await runV2('lenormand', {
+        question: props.initialQuestion.trim() || '请解读本次雷诺曼牌阵。',
+        lenormand: {
+          spread: props.initialSpread,
+          manualCardIds: ids,
+          selectionMode: drawMode.value === 'number' ? 'manual' : 'interactive',
+        },
+        ...(schools.length ? { prompt: { schools } } : {}),
+      });
+      const result = v2Res.data as Record<string, any>;
+      reading.value = {
+        deckType: 'lenormand',
+        deckName: '雷诺曼',
+        spreadType: result.spreadType,
+        spreadName: result.spreadName,
+        cards: result.cards.map((card: any) => {
           const localCard = deck.value.find(item => item.id === card.id);
           return {
             ...card,
@@ -178,14 +191,12 @@ async function resolveReading(animated = false) {
             reversed: false,
             imageUrl: localCard?.imageUrl || '',
           };
-        }), timestamp: result.timestamp, meta: result.meta, draw: result.draw };
-      prompt.value = buildDivinationPrompt({
-        method: 'lenormand',
-        data: result,
-        question: props.initialQuestion,
-        isCustomQuestion: true,
-        schools: resolvePromptSchoolIds('lenormand', props.preferences?.displayLevel, props.preferences?.promptSchoolChoices),
-      }).trim();
+        }),
+        timestamp: result.timestamp,
+        meta: result.meta,
+        draw: result.draw,
+      };
+      prompt.value = (v2Res.prompt?.text || '').trim();
     } else {
       const cards = ids.map((id, index) => ({ ...deck.value.find(card => card.id === id)!, position: spread.value.positions[index]! }));
       reading.value = { deckType: 'shiyue-oracle', deckName: '时月神谕', spreadType: spread.value.value, spreadName: spread.value.label, cards, timestamp: Date.now(),

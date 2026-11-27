@@ -1,34 +1,31 @@
-import type { BaziChartResult } from 'mingyu-core/bazi';
-import { LunarUtil, resolveTrueSolarBirthTime } from 'mingyu-core/calendar';
-import type { QizhengResult } from 'mingyu-core/qizheng';
-import type { WuyunLiuqiResult } from 'mingyu-core/wuyun-liuqi';
-import type { HuangjiJingshiResult } from 'mingyu-core/huangji-jingshi';
-import type { DecadalTimelineOption } from 'mingyu-core/ziwei/iztro';
-import type {
-  AlmanacData,
-  AlmanacTopic,
-  AstrolabeData,
-  JinkoujueData,
-  LiurenData,
-  LiuyaoData,
-  MeihuaData,
-  QimenData,
-  SsgwData,
-  TaiyiResult,
-  XiaoliurenData,
-  AnalysisPayloadV1,
-  ScopeType,
-} from 'mingyu-core/types';
+import type { Method as V2MethodId } from 'mingyu-v2';
 import { compactReadingPrompt } from './aiPrompt';
+import { repromptV2, runV2, type V2CalculateResult } from './mingyuV2';
 import { appendPromptSchoolGuidance, getPromptSchoolMethod } from './promptSchools';
+import {
+  getBirthCalendarInfo,
+  parseBirthDateParts,
+  toV2AstroBirth,
+  toV2BaziBirthOrRange,
+  toV2QizhengBirth,
+  wholeSecondIsoNow,
+  type BirthCalendarInfo,
+  type BirthForm,
+} from './v2Birth';
+import { loadV2Rules } from './v2Rules';
+
+export type { BirthCalendarInfo, BirthForm };
+export { getBirthCalendarInfo };
 
 export type DivinationKind =
   | 'meihua'
   | 'liuyao'
   | 'ssgw'
+  | 'zhuge'
   | 'xiaoliuren'
   | 'jinkoujue'
   | 'qimen'
+  | 'qimen-lifetime'
   | 'liuren'
   | 'taiyi'
   | 'wuyun-liuqi'
@@ -37,28 +34,75 @@ export type DivinationKind =
   | 'bazi'
   | 'astrolabe'
   | 'qizheng'
-  | 'ziwei';
+  | 'ziwei'
+  | 'bazi-ziwei'
+  | 'bazi-reverse'
+  | 'bazhai'
+  | 'xuankong'
+  | 'residential'
+  | 'minglu'
+  | 'zhouyi'
+  | 'calendar'
+  | 'random-divination';
 
-export interface BirthCalendarInfo {
-  solar: string;
-  lunar: string;
-  ganzhi: string;
-  shichen: string;
-  jieqi: string;
-  trueSolar?: {
-    correctedDateTime: string;
-    shichen: string;
-    totalCorrectionMinutes: number;
-    longitudeCorrectionMinutes: number;
-    equationOfTimeMinutes: number;
-  };
+export interface ZiweiStarItem {
+  name: string;
+  type?: string;
+  scope?: string;
+  brightness?: string;
+  mutagen?: string;
+}
+
+export interface ZiweiPalaceItem {
+  index: number;
+  name: string;
+  isBodyPalace: boolean;
+  isOriginalPalace?: boolean;
+  heavenlyStem: string;
+  earthlyBranch: string;
+  majorStars: ZiweiStarItem[];
+  minorStars: ZiweiStarItem[];
+  adjectiveStars: ZiweiStarItem[];
+  changsheng12?: string;
+  boshi12?: string;
+  jiangqian12?: string;
+  suiqian12?: string;
+  decadal?: { range: [number, number]; heavenlyStem: string; earthlyBranch: string };
+  ages?: number[];
+  flyingTransformations?: Array<{
+    mutagen: string;
+    star: string;
+    targetIndex: number;
+    targetName: string;
+    targetBranch: string;
+    relation: string;
+  }>;
 }
 
 export interface ZiweiChartData {
   kind: 'ziwei';
-  payload: AnalysisPayloadV1;
-  payloadByScope: Partial<Record<ScopeType, AnalysisPayloadV1>> & { origin: AnalysisPayloadV1 };
-  decadalTimeline: DecadalTimelineOption[];
+  input?: Record<string, unknown>;
+  basis?: Record<string, unknown>;
+  natal?: {
+    solarDate: string;
+    lunarDate: string;
+    chineseDate: string;
+    time: string;
+    timeRange: string;
+    sign?: string;
+    zodiac?: string;
+    soulBranch: string;
+    bodyBranch: string;
+    soul: string;
+    body: string;
+    fiveElementsClass: string;
+    palaces: ZiweiPalaceItem[];
+    patterns?: Array<{ name: string; description?: string; level?: string }>;
+  };
+  reference?: Record<string, unknown>;
+  unknown?: Record<string, unknown>;
+  candidates?: Array<Record<string, unknown>>;
+  limitations?: string[];
   prompt?: string;
   ziweiFortuneScope?: ZiweiFortuneRequest['scope'];
   fortuneDate?: string;
@@ -70,16 +114,59 @@ export interface ZiweiChartData {
     locationName: string;
   };
   calendar: BirthCalendarInfo;
+  v2Result?: V2CalculateResult;
+  /** 兼容历史 UI 读取 */
+  [key: string]: unknown;
 }
 
 export interface ZiweiFortuneRequest {
-  scope: 'origin' | 'full' | 'decadal' | 'yearly';
+  scope: 'origin' | 'natal' | 'full' | 'decadal' | 'yearly' | 'monthly' | 'daily';
   year?: number;
   currentTime?: Date;
 }
 
-export interface QizhengChartData extends QizhengResult {
+export interface QizhengChartData {
   kind: 'qizheng';
+  input?: Record<string, unknown>;
+  basis?: Record<string, unknown>;
+  mansionModel?: Record<string, unknown>;
+  mansionBoundaries?: Array<Record<string, unknown>>;
+  stars: Array<{
+    name: string;
+    kind?: string;
+    key?: string;
+    longitude: number;
+    retrograde?: boolean;
+    xiu: string;
+    xiuDegree: number;
+    sevenStar?: string;
+    signIndex: number;
+    signBranch?: string;
+    palace: string;
+    dignity?: string;
+    [key: string]: unknown;
+  }>;
+  mingGong: number;
+  shenGong: number;
+  mingZhu: string;
+  mingDu?: unknown;
+  twelvePalaces: Array<{
+    signIndex: number;
+    signBranch?: string;
+    palace: string;
+    [key: string]: unknown;
+  }>;
+  aspects?: Array<Record<string, unknown>>;
+  shensha:
+    | Array<{ name: string; value: string | string[]; [key: string]: unknown }>
+    | { stars?: Array<{ name: string; value: string | string[] }>; basis?: unknown; limitation?: string; [key: string]: unknown };
+  enNan?: unknown;
+  illumination?: unknown;
+  moonPhase?: unknown;
+  flowing?: Record<string, unknown>;
+  timeLords?: unknown;
+  sky?: unknown;
+  limitations?: string[];
   birth: {
     name: string;
     gender: 'male' | 'female';
@@ -88,54 +175,39 @@ export interface QizhengChartData extends QizhengResult {
     locationName: string;
   };
   calendar: BirthCalendarInfo;
+  v2Result?: V2CalculateResult;
+  [key: string]: unknown;
 }
 
-export type ReadingResult =
-  | MeihuaData
-  | LiuyaoData
-  | SsgwData
-  | XiaoliurenData
-  | JinkoujueData
-  | QimenData
-  | LiurenData
-  | TaiyiResult
-  | WuyunLiuqiResult
-  | HuangjiJingshiResult
-  | AlmanacData
-  | BaziChartResult
-  | AstrolabeData
-  | QizhengChartData
-  | ZiweiChartData;
-
-export interface BirthForm {
-  name: string;
-  gender: 'male' | 'female';
-  date: string;
-  dateType: 'solar' | 'lunar';
-  isLeapMonth: boolean;
-  time: string;
-  timeBasis: 'clock' | 'trueSolar';
-  locationName: string;
-  latitude: string;
-  longitude: string;
-  timezone: string;
-}
+export type ReadingResult = Record<string, any>;
 
 export interface DivinationOptions {
-  almanacTopic?: AlmanacTopic;
+  question?: string;
+  outputLanguage?: string;
+  includeClassics?: boolean;
+  schools?: string[];
+  almanacTopic?: string;
   almanacStartDate?: string;
   almanacEndDate?: string;
   almanacWeekendPreference?: 'any' | 'prefer' | 'avoid';
   almanacTimePreferences?: Array<'work-hours' | 'morning' | 'afternoon'>;
   qimenScope?: 'hour' | 'day' | 'month' | 'year';
   qimenLayout?: 'zhuanpan' | 'feipan';
-  qimenJuMethod?: 'chaibu' | 'zhirun';
+  qimenFeipanMode?: 'star-only' | 'all-fly';
+  qimenJuMethod?: 'chaibu' | 'zhirun' | 'maoshan';
+  qimenCenterPalace?: 'kun2' | 'yang-gen8-yin-kun2';
   taiyiScope?: 'year' | 'month' | 'day' | 'hour';
   taiyiYear?: number;
   wuyunYear?: number;
   huangjiMode?: 'year' | 'date';
   huangjiYear?: number;
   huangjiDate?: Date;
+  liurenGuiRenTable?: 'jia-wu-geng-chou-wei' | 'jia-yang-wu-geng-niu';
+  liuyaoZiHourMode?: '23:00' | '00:00';
+  xiaoliurenRule?: 'common' | 'duoneng';
+  xiaoliurenZiHourMode?: '00:00' | '23:00';
+  xiaoliurenLeapMonthMode?: 'same' | 'next' | 'split-15';
+  range?: { start: string; end: string };
 }
 
 export interface LiuyaoCoinThrow {
@@ -158,6 +230,7 @@ export interface CompatibilityRecordData {
     data: unknown;
     prompt?: string;
     method: string;
+    v2Result?: V2CalculateResult;
   };
 }
 
@@ -180,11 +253,8 @@ export interface ReadingRecord {
     time: string;
     locationName: string;
   };
-  /** 合盘记录恢复结果页与继续追问所需的上下文。 */
   compatibility?: CompatibilityRecordData;
-  /** 从旧版历史迁移而来的 AI 解读。 */
   interpretation?: string;
-  /** AI 解读失败时保留错误，便于从历史记录恢复重试和外部分享入口。 */
   interpretationError?: string;
 }
 
@@ -194,7 +264,7 @@ export interface ToolMeta {
   description: string;
   icon: string;
   accent: string;
-  group: '常用' | '古法' | '命盘' | '择日';
+  group: '常用' | '古法' | '命盘' | '择日' | '参考';
   needsBirth?: boolean;
 }
 
@@ -202,70 +272,30 @@ export const kindMeta: Record<DivinationKind, ToolMeta> = {
   meihua: { label: '梅花易数', eyebrow: '多法起卦', description: '从当下的时间与数字里寻找脉络。', icon: '梅', accent: 'terracotta', group: '常用' },
   liuyao: { label: '六爻', eyebrow: '手动摇卦', description: '看事情的发展、变化与可行方向。', icon: '爻', accent: 'indigo', group: '常用' },
   ssgw: { label: '三山国王灵签', eyebrow: '抽签掷杯', description: '让一支签回应此刻的犹豫。', icon: '签', accent: 'gold', group: '常用' },
-  xiaoliuren: { label: '小六壬', eyebrow: '六宫掌诀', description: '以月、日、时推看眼前吉凶。', icon: '六', accent: 'green', group: '古法' },
+  zhuge: { label: '诸葛神数', eyebrow: '文字 · 数字 · 铜钱', description: '三字取数、三数求签与孔明五枚铜钱三十二课。', icon: '葛', accent: 'amber', group: '常用' },
+  xiaoliuren: { label: '小六壬', eyebrow: '六宫掌诀', description: '以月、日、时或三数推看眼前吉凶。', icon: '六', accent: 'green', group: '古法' },
   jinkoujue: { label: '金口诀', eyebrow: '四位起课', description: '以人元、贵神、将神、地分取象。', icon: '金', accent: 'amber', group: '古法' },
   qimen: { label: '奇门遁甲', eyebrow: '九宫排盘', description: '看时势、方位和行动节奏。', icon: '奇', accent: 'blue', group: '古法' },
+  'qimen-lifetime': { label: '奇门终身局', eyebrow: '终身九宫', description: '按出生时刻推算终身奇门与阶段运势。', icon: '终', accent: 'blue', group: '命盘', needsBirth: true },
   liuren: { label: '大六壬', eyebrow: '四课三传', description: '从四课三传观察事情如何推进。', icon: '壬', accent: 'teal', group: '古法' },
   taiyi: { label: '太乙神数', eyebrow: '年 · 月 · 日 · 时四计', description: '以太乙、主客定算观察不同时间层次。', icon: '乙', accent: 'plum', group: '古法' },
   'wuyun-liuqi': { label: '五运六气', eyebrow: '年度气运', description: '查看一年的中运、司天在泉与六步气候节奏。', icon: '气', accent: 'teal', group: '古法' },
-  'huangji-jingshi': { label: '皇极经世', eyebrow: '值年与年月日时', description: '从值年卦及月、日、时卦观察时势层次。', icon: '皇', accent: 'gold', group: '古法' },
+  'huangji-jingshi': { label: '皇极经世', eyebrow: '元会运世', description: '从值年卦及月、日、时卦与坐标历元观察时势。', icon: '皇', accent: 'gold', group: '古法' },
   almanac: { label: '黄历择日', eyebrow: '日期筛选', description: '比较未来几天适合做什么事。', icon: '历', accent: 'orange', group: '择日' },
-  bazi: { label: '八字排盘', eyebrow: '出生资料', description: '查看四柱、日主和五行结构。', icon: '命', accent: 'plum', group: '命盘', needsBirth: true },
-  astrolabe: { label: '西洋星盘', eyebrow: '出生资料', description: '查看星体、上升与主要相位。', icon: '星', accent: 'sky', group: '命盘', needsBirth: true },
+  bazi: { label: '八字排盘', eyebrow: '出生资料', description: '查看四柱、旺衰用神与岁运节奏。', icon: '命', accent: 'plum', group: '命盘', needsBirth: true },
+  astrolabe: { label: '西洋星盘', eyebrow: '出生资料', description: '查看星体、宫位、相位与行运。', icon: '星', accent: 'sky', group: '命盘', needsBirth: true },
   qizheng: { label: '七政四余', eyebrow: '传统星命', description: '查看七政四余、二十八宿与命身十二宫。', icon: '政', accent: 'indigo', group: '命盘', needsBirth: true },
-  ziwei: { label: '紫微斗数', eyebrow: '十二宫盘', description: '查看命宫、星曜与十二宫结构。', icon: '紫', accent: 'plum', group: '命盘', needsBirth: true },
+  ziwei: { label: '紫微斗数', eyebrow: '十二宫盘', description: '查看命宫、星曜、飞星与十二宫结构。', icon: '紫', accent: 'plum', group: '命盘', needsBirth: true },
+  'bazi-ziwei': { label: '八字紫微合参', eyebrow: '双盘交叉', description: '八字与紫微同源交叉印证。', icon: '参', accent: 'plum', group: '命盘', needsBirth: true },
+  'bazi-reverse': { label: '四柱反推', eyebrow: '干支溯源', description: '由已知四柱反推公历出生时间范围。', icon: '推', accent: 'teal', group: '参考' },
+  bazhai: { label: '八宅命卦', eyebrow: '宅命相配', description: '计算个人命卦与八宅大游年方位。', icon: '宅', accent: 'green', group: '择日' },
+  xuankong: { label: '玄空飞星', eyebrow: '九宫飞星', description: '下卦替卦与流年流月飞星推演。', icon: '玄', accent: 'indigo', group: '择日' },
+  residential: { label: '住宅综合', eyebrow: '八宅 · 玄空', description: '整合宅主命卦与住宅坐向分析。', icon: '居', accent: 'green', group: '择日' },
+  minglu: { label: '命录综合', eyebrow: '多维总览', description: '以八字为基础聚合多体系综合报告。', icon: '录', accent: 'gold', group: '命盘', needsBirth: true },
+  zhouyi: { label: '周易经文', eyebrow: '六十四卦 · 十翼', description: '查询卦辞、爻辞、象传与十翼原文。', icon: '易', accent: 'terracotta', group: '参考' },
+  calendar: { label: '天文历算', eyebrow: '节气 · 月相 · 光照', description: '查询精密节气交节、月相与时间尺度。', icon: '天', accent: 'sky', group: '参考' },
+  'random-divination': { label: '随机起卦', eyebrow: '随缘起占', description: '自动抽取一种术数并直接完成起盘。', icon: '占', accent: 'gold', group: '常用' },
 };
-
-function parseBirthDate(birth: BirthForm) {
-  const [year, month, day] = birth.date.split('-').map(Number);
-  const [hour, minute] = birth.time.split(':').map(Number);
-  if (![year, month, day, hour, minute].every(Number.isFinite)) throw new Error('请填写完整的出生日期和时间。');
-  return { year, month, day, hour, minute };
-}
-
-function formatDateTimeParts(value: { year: number; month: number; day: number; hour: number; minute: number }) {
-  return `${value.year}年${String(value.month).padStart(2, '0')}月${String(value.day).padStart(2, '0')}日 ${String(value.hour).padStart(2, '0')}:${String(value.minute).padStart(2, '0')}`;
-}
-
-function resolveBirthTime(birth: BirthForm) {
-  const parsed = parseBirthDate(birth);
-  return resolveTrueSolarBirthTime({
-    dateType: birth.dateType === 'lunar' ? 'lunar' : 'solar',
-    ...parsed,
-    isLeapMonth: birth.dateType === 'lunar' && birth.isLeapMonth,
-    longitude: Number(birth.longitude),
-    timezone: Number(birth.timezone) || 8,
-    applyChinaDst: true,
-  });
-}
-
-export function getBirthCalendarInfo(birth: BirthForm): BirthCalendarInfo {
-  const resolved = resolveBirthTime(birth);
-  const { year, month, day, hour, minute } = resolved.solarClockTime;
-  const info = LunarUtil.getTimeInfo(new Date(year, month - 1, day, hour, minute));
-  const calendar: BirthCalendarInfo = {
-    solar: formatDateTimeParts(info.solar),
-    lunar: `农历${info.lunar.yearInChinese}${info.lunar.monthInChinese}${info.lunar.dayInChinese}`,
-    ganzhi: info.eightChar.year + '年 ' + info.eightChar.month + '月 ' + info.eightChar.day + '日 ' + info.eightChar.hour + '时',
-    shichen: info.lunar.hourInChinese,
-    jieqi: info.jieQi,
-  };
-
-  if (birth.timeBasis === 'trueSolar') {
-    calendar.trueSolar = {
-      correctedDateTime: resolved.correctedDateTime,
-      shichen: resolved.shichen.name,
-      totalCorrectionMinutes: resolved.totalCorrectionMinutes,
-      longitudeCorrectionMinutes: resolved.longitudeCorrectionMinutes,
-      equationOfTimeMinutes: resolved.equationOfTimeMinutes,
-    };
-  }
-  return calendar;
-}
-
-function hourIndex(hour: number) {
-  return Math.floor(((hour + 1) % 24) / 2);
-}
 
 function toDateOnly(date: Date) {
   return date.toISOString().slice(0, 10);
@@ -277,106 +307,209 @@ function addDays(date: Date, days: number) {
   return next;
 }
 
+function defaultQuestion(kind: DivinationKind, options?: DivinationOptions) {
+  return options?.question?.trim() || `请解读本次${kindMeta[kind]?.label || '推演'}结果。`;
+}
+
+function wrapV2ChartData(v2Result: V2CalculateResult, extra: Record<string, unknown> = {}): ReadingResult {
+  const data = (v2Result.data || {}) as Record<string, unknown>;
+  const nestedChart = data.chart && typeof data.chart === 'object' ? (data.chart as Record<string, unknown>) : null;
+  return {
+    ...(nestedChart || {}),
+    ...data,
+    ...extra,
+    v2Result,
+    timestamp: Date.parse(v2Result.currentTime) || Date.now(),
+  };
+}
+
 export async function runDivination(
   kind: DivinationKind,
   now = new Date(),
   birth?: BirthForm,
   options: DivinationOptions = {},
 ): Promise<ReadingResult> {
+  const rules = loadV2Rules();
+  const question = defaultQuestion(kind, options);
+  const timeIso = wholeSecondIsoNow(now);
+  const commonBase = {
+    question,
+    ...(options.outputLanguage ? { outputLanguage: options.outputLanguage } : {}),
+  };
+  const promptCommon = {
+    ...(options.schools?.length ? { schools: options.schools } : {}),
+    includeClassics: options.includeClassics ?? rules.prompt.includeClassics,
+  };
+
   switch (kind) {
-    case 'meihua': return (await import('mingyu-core/divination/meihua')).generateMeihua(now, { method: 'random' });
-    case 'liuyao': return (await import('mingyu-core/divination/liuyao')).generateLiuyao(now, { method: 'time' });
-    case 'ssgw': return (await import('mingyu-core/divination/ssgw')).drawRandomSign(now);
-    case 'xiaoliuren': return (await import('mingyu-core/divination/xiaoliuren')).generateXiaoliuren({ method: 'time', customDate: now });
-    case 'jinkoujue': return (await import('mingyu-core/divination/jinkoujue')).generateJinkoujue({ method: 'time', customDate: now });
-    case 'qimen': return (await import('mingyu-core/divination/qimen')).generateQimen(now, options.qimenLayout ?? 'zhuanpan', options.qimenScope ?? 'hour', options.qimenJuMethod ?? 'chaibu');
-    case 'liuren': return (await import('mingyu-core/divination/liuren')).generateLiuren(now);
+    case 'meihua':
+      return wrapV2ChartData(await runV2('meihua', {
+        ...commonBase,
+        ...(options.range ? { range: options.range } : { divinationTime: timeIso }),
+        meihua: { method: 'random' },
+        prompt: promptCommon,
+      }));
+    case 'liuyao':
+      return wrapV2ChartData(await runV2('liuyao', {
+        ...commonBase,
+        ...(options.range ? { range: options.range } : { divinationTime: timeIso }),
+        liuyao: { method: 'time', ziHourMode: options.liuyaoZiHourMode ?? rules.liuyao.ziHourMode },
+        prompt: promptCommon,
+      }));
+    case 'ssgw':
+      return wrapV2ChartData(await runV2('ssgw', {
+        ...commonBase,
+        divinationTime: timeIso,
+        ssgw: { method: 'random' },
+        prompt: promptCommon,
+      }));
+    case 'xiaoliuren':
+      return wrapV2ChartData(await runV2('xiaoliuren', {
+        ...commonBase,
+        divinationTime: timeIso,
+        xiaoliuren: {
+          rule: options.xiaoliurenRule ?? rules.xiaoliuren.rule,
+          ziHourMode: options.xiaoliurenZiHourMode ?? rules.xiaoliuren.ziHourMode,
+          leapMonthMode: options.xiaoliurenLeapMonthMode ?? rules.xiaoliuren.leapMonthMode,
+        },
+        prompt: promptCommon,
+      }));
+    case 'jinkoujue':
+      return wrapV2ChartData(await runV2('jinkoujue', {
+        ...commonBase,
+        ...(options.range ? { range: options.range } : { divinationTime: timeIso }),
+        jinkoujue: {
+          method: 'time',
+          guiRenTable: options.liurenGuiRenTable ?? rules.liuren.guiRenTable,
+        },
+        prompt: promptCommon,
+      }));
+    case 'qimen': {
+      const scope = options.qimenScope ?? 'hour';
+      const method = options.qimenLayout ?? 'zhuanpan';
+      const juMethod = options.qimenJuMethod ?? rules.qimen.juMethod;
+      return wrapV2ChartData(await runV2('qimen', {
+        ...commonBase,
+        ...(options.range ? { range: options.range } : { divinationTime: timeIso }),
+        qimen: {
+          method,
+          ...(method === 'feipan' ? { feipanMode: options.qimenFeipanMode ?? rules.qimen.feipanMode } : {}),
+          scope,
+          ...(scope === 'hour' || scope === 'day' ? { juMethod } : {}),
+          centerPalace: options.qimenCenterPalace ?? rules.qimen.centerPalace,
+        },
+        prompt: promptCommon,
+      }));
+    }
+    case 'liuren':
+      return wrapV2ChartData(await runV2('liuren', {
+        ...commonBase,
+        ...(options.range ? { range: options.range } : { divinationTime: timeIso }),
+        liuren: { guiRenTable: options.liurenGuiRenTable ?? rules.liuren.guiRenTable },
+        prompt: promptCommon,
+      }));
     case 'taiyi': {
       const scope = options.taiyiScope ?? 'year';
-      const { generateTaiyi } = await import('mingyu-core/taiyi');
-      return scope === 'year'
-        ? generateTaiyi({ year: options.taiyiYear ?? now.getFullYear(), scope })
-        : generateTaiyi({ date: now, scope });
+      return wrapV2ChartData(await runV2('taiyi', {
+        ...commonBase,
+        ...(options.range && scope !== 'year' ? { range: options.range } : {}),
+        taiyi: scope === 'year'
+          ? { scope: 'year', year: options.taiyiYear ?? now.getFullYear() }
+          : { scope, ...(options.range ? {} : { date: timeIso }) },
+        prompt: promptCommon,
+      }));
     }
-    case 'wuyun-liuqi': return (await import('mingyu-core/wuyun-liuqi')).calculateWuyunLiuqi({ year: options.wuyunYear ?? now.getFullYear() });
-    case 'huangji-jingshi': {
-      const { calculateHuangjiJingshi } = await import('mingyu-core/huangji-jingshi');
-      return options.huangjiMode === 'date'
-        ? calculateHuangjiJingshi({ date: options.huangjiDate ?? now })
-        : calculateHuangjiJingshi({ year: options.huangjiYear ?? now.getFullYear() });
-    }
+    case 'wuyun-liuqi':
+      return wrapV2ChartData(await runV2('wuyun-liuqi', {
+        ...commonBase,
+        wuyun: { year: options.wuyunYear ?? now.getFullYear() },
+        prompt: promptCommon,
+      }));
+    case 'huangji-jingshi':
+      return wrapV2ChartData(await runV2('huangji-jingshi', {
+        ...commonBase,
+        huangji: options.huangjiMode === 'date'
+          ? { mode: 'datetime', date: wholeSecondIsoNow(options.huangjiDate ?? now) }
+          : { mode: 'year', year: options.huangjiYear ?? now.getFullYear() },
+        prompt: promptCommon,
+      }));
     case 'almanac': {
       const startDate = options.almanacStartDate ?? toDateOnly(now);
       const endDate = options.almanacEndDate ?? toDateOnly(addDays(new Date(`${startDate}T12:00:00`), 6));
-      const { generateAlmanacSelection } = await import('mingyu-core/divination/almanac');
-      return generateAlmanacSelection({
-        topic: options.almanacTopic ?? 'study',
+      const topic = options.almanacTopic ?? 'study';
+      return wrapV2ChartData(await runV2('almanac', {
+        ...commonBase,
+        topic,
+        ...(topic === 'custom' ? { customKeyword: '日常' } : {}),
         startDate,
         endDate,
-        weekendPreference: options.almanacWeekendPreference,
-        timePreferences: options.almanacTimePreferences,
-      });
+        ...(options.almanacWeekendPreference ? { weekendPreference: options.almanacWeekendPreference } : {}),
+        ...(options.almanacTimePreferences?.length ? { timePreferences: options.almanacTimePreferences } : {}),
+        prompt: promptCommon,
+      }));
     }
+    case 'random-divination':
+      return wrapV2ChartData(await runV2('random-divination', {
+        ...commonBase,
+      }));
     case 'bazi': {
-      const { baziCalculator } = await import('mingyu-core/bazi');
       if (!birth) throw new Error('请先填写出生资料。');
-      const { year, month, day, hour, minute } = parseBirthDate(birth);
-      return baziCalculator.calculateBazi({
-        year,
-        month,
-        day,
-        timeIndex: hourIndex(hour),
-        birthHour: hour,
-        birthMinute: minute,
+      const v2Result = await runV2('bazi', {
+        ...commonBase,
         gender: birth.gender,
-        isLunar: birth.dateType === 'lunar',
-        isLeapMonth: birth.dateType === 'lunar' && birth.isLeapMonth,
-        useTrueSolarTime: birth.timeBasis === 'trueSolar',
-        birthPlace: birth.locationName,
-        birthLongitude: Number(birth.longitude),
-        timezone: Number(birth.timezone) || 8,
-        // 页面已有更贴合产品定位的展示筛选，底层需保留完整结果。
-        shenShaScope: 'all',
+        ...toV2BaziBirthOrRange(birth),
+        ...((birth.clockKind ?? 'exact') === 'exact' ? { referenceTime: timeIso } : {}),
+        rules: rules.bazi,
+        prompt: { detailMode: 'compact', ...promptCommon },
+      });
+      return wrapV2ChartData(v2Result, {
+        birth: {
+          name: birth.name || '未命名',
+          gender: birth.gender,
+          date: birth.date,
+          time: birth.time,
+          locationName: birth.locationName,
+        },
+        calendar: getBirthCalendarInfo(birth),
       });
     }
     case 'astrolabe': {
-      const { generateAstrolabe } = await import('mingyu-core/divination/astrolabe');
       if (!birth) throw new Error('请先填写出生资料。');
-      const { year, month, day, hour, minute } = resolveBirthTime(birth).solarClockTime;
-      return generateAstrolabe({
-        name: birth.name || '未命名',
-        gender: birth.gender === 'male' ? '男' : '女',
-        year: String(year),
-        month: String(month),
-        day: String(day),
-        hour: String(hour),
-        minute: String(minute),
-        latitude: birth.latitude,
-        longitude: birth.longitude,
-        timezone: birth.timezone,
-        locationName: birth.locationName,
-        useTrueSolarTime: birth.timeBasis === 'trueSolar',
+      const v2Result = await runV2('astrolabe', {
+        ...commonBase,
+        birth: toV2AstroBirth(birth),
+        options: {
+          houseSystem: rules.astro.houseSystem,
+          includeAsteroids: rules.astro.includeAsteroids,
+        },
+        prompt: promptCommon,
+      });
+      return wrapV2ChartData(v2Result, {
+        birth: {
+          name: birth.name || '未命名',
+          gender: birth.gender,
+          date: birth.date,
+          time: birth.time,
+          locationName: birth.locationName,
+        },
+        calendar: getBirthCalendarInfo(birth),
       });
     }
     case 'qizheng': {
-      const { generateQizheng } = await import('mingyu-core/qizheng');
       if (!birth) throw new Error('请先填写出生资料。');
-      const { year, month, day, hour, minute } = resolveBirthTime(birth).solarClockTime;
-      const latitude = Number(birth.latitude);
-      const longitude = Number(birth.longitude);
-      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) throw new Error('七政四余需要完整的出生地区。');
-      return {
-        ...generateQizheng({
-          year,
-          month,
-          day,
-          hour,
-          minute,
-          latitude,
-          longitude,
-          timezone: Number(birth.timezone) || 8,
-          useTrueSolarTime: birth.timeBasis === 'trueSolar',
-        }),
+      const v2Result = await runV2('qizheng', {
+        ...commonBase,
+        birth: toV2QizhengBirth(birth),
+        options: {
+          mingGongMethod: rules.qizheng.mingGongMethod,
+          nodeModel: rules.qizheng.nodeModel,
+        },
+        prompt: {
+          includeStarMeanings: rules.qizheng.includeStarMeanings,
+          ...promptCommon,
+        },
+      });
+      return wrapV2ChartData(v2Result, {
         kind: 'qizheng',
         birth: {
           name: birth.name || '未命名',
@@ -386,134 +519,161 @@ export async function runDivination(
           locationName: birth.locationName,
         },
         calendar: getBirthCalendarInfo(birth),
-      };
+      });
     }
-    case 'ziwei': throw new Error('紫微斗数请从排盘页生成。');
+    case 'ziwei':
+      if (!birth) throw new Error('请先填写出生资料。');
+      return await runZiweiChart(birth, { scope: 'full' });
+    case 'bazi-ziwei': {
+      if (!birth) throw new Error('请先填写出生资料。');
+      const normalized = birth.clockKind === 'range' ? { ...birth, clockKind: 'unknown' as const } : birth;
+      const v2Result = await runV2('bazi-ziwei', {
+        ...commonBase,
+        gender: normalized.gender,
+        ...toV2BaziBirthOrRange(normalized),
+        ziweiRules: rules.ziwei,
+      });
+      return wrapV2ChartData(v2Result);
+    }
+    default: {
+      const methodId = kind as V2MethodId;
+      return wrapV2ChartData(await runV2(methodId, { ...commonBase }));
+    }
   }
 }
 
 export interface DivinationReadingPromptOptions {
   question?: string;
   schools?: readonly string[];
-}
-
-function formatGanzhi(ganzhi: { year: string; month: string; day: string; hour: string }) {
-  return `${ganzhi.year}年 ${ganzhi.month}月 ${ganzhi.day}日 ${ganzhi.hour}时`;
-}
-
-function formatMeihuaHexagram(
-  label: string,
-  hexagram: MeihuaData['mainHexagram'] | NonNullable<MeihuaData['interHexagram']> | NonNullable<MeihuaData['changedHexagram']>,
-) {
-  return [
-    `${label}：${hexagram.name}${hexagram.symbol ? ` ${hexagram.symbol}` : ''}（上${hexagram.upper}下${hexagram.lower}）`,
-    hexagram.description ? `- 卦辞：${hexagram.description}` : '',
-    hexagram.yongCi ? `- 用辞：${hexagram.yongCi}` : '',
-  ].filter(Boolean);
-}
-
-function formatMeihuaReadingPrompt(data: MeihuaData) {
-  const interHexagram = data.interHexagram;
-  const changedHexagram = data.changedHexagram;
-  const timingClues = (data.analysis.yingQi ?? [])
-    // 起卦方法、取数和数字索引只能复核盘面如何生成，不能帮助模型解读。
-    .filter((item) => !/(?:起卦|取数|卦数|数字|随机|索引)/u.test(item));
-  return [
-    `盘面干支：${formatGanzhi(data.ganzhi)}`,
-    ...formatMeihuaHexagram('主卦（当前）', data.mainHexagram),
-    ...(interHexagram ? formatMeihuaHexagram('互卦（过程）', interHexagram) : []),
-    ...(changedHexagram ? formatMeihuaHexagram('变卦（结果）', changedHexagram) : []),
-    `动爻：第${data.movingYao.position}爻（${data.movingYao.yaoName}）`,
-    data.mainHexagram.movingYaoCi ? `- 爻辞：${data.mainHexagram.movingYaoCi}` : '',
-    `主卦体用：体卦${data.tiGua.name}（${data.tiGua.nature}，${data.tiGua.element}）；用卦${data.yongGua.name}（${data.yongGua.nature}，${data.yongGua.element}）；关系${data.analysis.tiYongRelation}`,
-    data.interTiGua && data.interYongGua
-      ? `过程体用：体互${data.interTiGua.name}（${data.interTiGua.nature}，${data.interTiGua.element}）；用互${data.interYongGua.name}（${data.interYongGua.nature}，${data.interYongGua.element}）；${data.analysis.inter1Relation}；${data.analysis.inter2Relation}`
-      : '',
-    data.changedTiGua && data.changedYongGua
-      ? `结果体用：体卦${data.changedTiGua.name}（${data.changedTiGua.nature}，${data.changedTiGua.element}）；用卦${data.changedYongGua.name}（${data.changedYongGua.nature}，${data.changedYongGua.element}）；关系${data.analysis.changedTiYongRelation || data.analysis.changedRelation}`
-      : `结果关系：${data.analysis.changedRelation}`,
-    `月令旺衰：${data.analysis.monthBranch && data.analysis.monthElement ? `${data.analysis.monthBranch}月（${data.analysis.monthElement}令）` : `${data.analysis.season}季`}；体卦${data.analysis.tiSeasonState}；用卦${data.analysis.yongSeasonState}`,
-    timingClues.length ? `应期线索：${timingClues.join('；')}` : '',
-  ].filter(Boolean).join('\n');
-}
-
-function formatXiaoliurenReadingPrompt(data: XiaoliurenData) {
-  return [
-    `盘面干支：${formatGanzhi(data.ganzhi)}`,
-    `落宫轨迹：月宫${data.sequence.month.name} → 日宫${data.sequence.day.name} → 时宫${data.sequence.hour.name}`,
-    `最终落宫：${data.primary.name}`,
-    `落宫歌诀：${data.primary.verse}`,
-  ].join('\n');
-}
-
-function inferLiuyaoTemplate(question = ''): 'general' | 'ganqing' | 'shiye' | 'caifu' | 'guaishen' {
-  if (/(?:鬼神|灵异|怪事|邪祟|闹鬼)/u.test(question)) return 'guaishen';
-  if (/(?:感情|恋爱|婚姻|复合|桃花|对象|前任|伴侣|关系)/u.test(question)) return 'ganqing';
-  if (/(?:财运|财富|钱|收入|收益|投资|交易|买卖|生意|回款)/u.test(question)) return 'caifu';
-  if (/(?:事业|工作|求职|面试|升职|项目|创业|考试|学业)/u.test(question)) return 'shiye';
-  return 'general';
-}
-
-function stripRedundantDivinationLabel(value: string) {
-  return value.replace(/^占法：[^\n]+\n?/u, '').trim();
+  includeClassics?: boolean;
+  outputLanguage?: string;
+  topicId?: string;
+  subtopicId?: string;
+  scope?: string;
 }
 
 export async function buildDivinationReadingPrompt(
   kind: DivinationKind,
   result: ReadingResult,
   options: DivinationReadingPromptOptions = {},
-) {
+): Promise<string> {
   if (kind === 'bazi' || kind === 'ziwei' || kind === 'astrolabe' || kind === 'qizheng') return '';
+  const question = options.question?.trim() || defaultQuestion(kind);
+  const rules = loadV2Rules();
+  const v2Result = result?.v2Result as V2CalculateResult | undefined;
   const schools = options.schools || [];
   const schoolMethod = getPromptSchoolMethod(kind);
-  if (kind === 'wuyun-liuqi') {
-    const { buildWuyunLiuqiPrompt } = await import('mingyu-core/wuyun-liuqi');
-    return compactReadingPrompt(buildWuyunLiuqiPrompt(result as WuyunLiuqiResult, options.question, schools as Parameters<typeof buildWuyunLiuqiPrompt>[2]));
+
+  if (v2Result?.version) {
+    const promptOverrides: Record<string, unknown> = {
+      ...(schools.length ? { schools: [...schools] } : {}),
+      includeClassics: options.includeClassics ?? rules.prompt.includeClassics,
+      ...(options.topicId ? { topicId: options.topicId } : {}),
+      ...(options.subtopicId ? { subtopicId: options.subtopicId } : {}),
+      ...(options.scope ? { scope: options.scope } : {}),
+    };
+    const reprompted = await repromptV2(v2Result, question, {
+      prompt: promptOverrides,
+      outputLanguage: options.outputLanguage ?? rules.prompt.outputLanguage,
+    });
+    return compactReadingPrompt(reprompted.prompt.text);
   }
-  if (kind === 'huangji-jingshi') {
-    const { buildHuangjiJingshiPrompt } = await import('mingyu-core/huangji-jingshi');
-    return compactReadingPrompt(buildHuangjiJingshiPrompt(result as HuangjiJingshiResult, options.question, schools as Parameters<typeof buildHuangjiJingshiPrompt>[2]));
-  }
-  if (kind === 'meihua') return compactReadingPrompt(appendPromptSchoolGuidance(formatMeihuaReadingPrompt(result as MeihuaData), 'meihua', schools));
-  if (kind === 'xiaoliuren') return compactReadingPrompt(appendPromptSchoolGuidance(formatXiaoliurenReadingPrompt(result as XiaoliurenData), 'xiaoliuren', schools));
-  const { formatEnhancedDivinationInfo } = await import('mingyu-core/prompt/divination-enhanced');
-  const prompt = formatEnhancedDivinationInfo(
-    kind as Parameters<typeof formatEnhancedDivinationInfo>[0],
-    result as Parameters<typeof formatEnhancedDivinationInfo>[1],
-    options.question,
-    undefined,
-    kind === 'liuyao' ? { liuyaoTemplate: inferLiuyaoTemplate(options.question) } : undefined,
-  );
-  const readingPrompt = stripRedundantDivinationLabel(prompt);
-  return compactReadingPrompt(schoolMethod ? appendPromptSchoolGuidance(readingPrompt, schoolMethod, schools) : readingPrompt);
+
+  const fallback = typeof result?.prompt === 'string'
+    ? result.prompt
+    : `【术数】\n${kindMeta[kind]?.label || kind}\n\n【摘要】\n${formatReadingSummary(kind, result)}\n\n【问题】\n${question}`;
+  return compactReadingPrompt(schoolMethod ? appendPromptSchoolGuidance(fallback, schoolMethod, schools) : fallback);
 }
 
-export async function runManualLiuyao(coinThrows: readonly LiuyaoCoinThrow[], now = new Date()): Promise<LiuyaoData> {
-  return (await import('mingyu-core/divination/liuyao')).generateLiuyao(now, { method: 'coins', coinThrows });
+export async function runManualLiuyao(coinThrows: readonly LiuyaoCoinThrow[], now = new Date()): Promise<ReadingResult> {
+  const rules = loadV2Rules();
+  return wrapV2ChartData(await runV2('liuyao', {
+    question: '手动摇六爻占问',
+    divinationTime: wholeSecondIsoNow(now),
+    liuyao: {
+      method: 'coins',
+      coinThrows: coinThrows.map((t) => ({ coins: [...t.coins], total: t.total })),
+      ziHourMode: rules.liuyao.ziHourMode,
+    },
+    prompt: { includeClassics: rules.prompt.includeClassics },
+  }));
 }
 
-export async function runSpecifiedLiuyao(yaos: readonly (6 | 7 | 8 | 9)[], now = new Date()): Promise<LiuyaoData> {
+export async function runSpecifiedLiuyao(yaos: readonly (6 | 7 | 8 | 9)[], now = new Date()): Promise<ReadingResult> {
   if (yaos.length !== 6) throw new Error('请依初爻至上爻填写六个爻值。');
-  return (await import('mingyu-core/divination/liuyao')).generateLiuyao(now, { method: 'manual', yaos });
+  const rules = loadV2Rules();
+  return wrapV2ChartData(await runV2('liuyao', {
+    question: '指定爻象六爻占问',
+    divinationTime: wholeSecondIsoNow(now),
+    liuyao: {
+      method: 'manual',
+      yaos: [...yaos],
+      ziHourMode: rules.liuyao.ziHourMode,
+    },
+    prompt: { includeClassics: rules.prompt.includeClassics },
+  }));
+}
+
+export async function runYarrowLiuyao(yarrowSplits?: readonly number[], now = new Date()): Promise<ReadingResult> {
+  const rules = loadV2Rules();
+  return wrapV2ChartData(await runV2('liuyao', {
+    question: '大衍蓍草起卦占问',
+    divinationTime: wholeSecondIsoNow(now),
+    liuyao: {
+      method: 'yarrow',
+      ...(yarrowSplits?.length === 18 ? { yarrowSplits: [...yarrowSplits] } : {}),
+      ziHourMode: rules.liuyao.ziHourMode,
+    },
+    prompt: { includeClassics: rules.prompt.includeClassics },
+  }));
 }
 
 export async function runConfiguredMeihua(
-  method: 'time' | 'number' | 'random',
-  number?: number,
+  method: 'time' | 'number' | 'sound' | 'character' | 'direction' | 'random',
+  config?: number | {
+    number?: number;
+    soundCount?: number;
+    characterText?: string;
+    characterCount?: number;
+    characterTones?: number[];
+    characterStrokeCounts?: number[];
+    characterLeftStrokes?: number;
+    characterRightStrokes?: number;
+    direction?: string;
+    objectType?: string;
+  },
   now = new Date(),
-): Promise<MeihuaData> {
-  return (await import('mingyu-core/divination/meihua')).generateMeihua(now, method === 'number' ? { method, number } : { method });
+): Promise<ReadingResult> {
+  const rules = loadV2Rules();
+  const meihuaConfig: Record<string, unknown> = typeof config === 'number'
+    ? (method === 'number' ? { method, number: config } : { method })
+    : { method, ...(config || {}) };
+  return wrapV2ChartData(await runV2('meihua', {
+    question: '梅花易数起卦占问',
+    divinationTime: wholeSecondIsoNow(now),
+    meihua: meihuaConfig,
+    prompt: { includeClassics: rules.prompt.includeClassics },
+  }));
 }
 
 export async function runConfiguredJinkoujue(
   method: 'time' | 'branch' | 'number' | 'random',
   value?: number | string,
   now = new Date(),
-): Promise<JinkoujueData> {
-  const { generateJinkoujue } = await import('mingyu-core/divination/jinkoujue');
-  if (method === 'number') return generateJinkoujue({ method, number: Number(value), customDate: now });
-  if (method === 'branch') return generateJinkoujue({ method, branch: String(value || ''), customDate: now });
-  return generateJinkoujue({ method, customDate: now });
+): Promise<ReadingResult> {
+  const rules = loadV2Rules();
+  const payload: Record<string, unknown> = {
+    method,
+    guiRenTable: rules.liuren.guiRenTable,
+  };
+  if (method === 'number') payload.number = Number(value);
+  if (method === 'branch') payload.branch = String(value || '');
+  return wrapV2ChartData(await runV2('jinkoujue', {
+    question: '金口诀起课占问',
+    divinationTime: wholeSecondIsoNow(now),
+    jinkoujue: payload,
+    prompt: { includeClassics: rules.prompt.includeClassics },
+  }));
 }
 
 export async function runAutomaticCasting(
@@ -529,42 +689,71 @@ export async function runTimeCasting(
   kind: 'xiaoliuren' | 'qimen' | 'liuren',
   now = new Date(),
   options: DivinationOptions = {},
-): Promise<XiaoliurenData | QimenData | LiurenData> {
-  if (kind === 'xiaoliuren') return (await import('mingyu-core/divination/xiaoliuren')).generateXiaoliuren({ method: 'time', customDate: now });
-  if (kind === 'qimen') return (await import('mingyu-core/divination/qimen')).generateQimen(now, options.qimenLayout ?? 'zhuanpan', options.qimenScope ?? 'hour', options.qimenJuMethod ?? 'chaibu');
-  return (await import('mingyu-core/divination/liuren')).generateLiuren(now);
+): Promise<ReadingResult> {
+  return runDivination(kind, now, undefined, options);
 }
 
-export async function runTaiyiYear(year: number): Promise<TaiyiResult> {
-  return (await import('mingyu-core/taiyi')).generateTaiyi({ year, scope: 'year' });
+export async function runTaiyiYear(year: number): Promise<ReadingResult> {
+  return runDivination('taiyi', new Date(), undefined, { taiyiScope: 'year', taiyiYear: year });
 }
 
 export async function runTaiyi(
   scope: 'year' | 'month' | 'day' | 'hour',
   date: Date,
   year = date.getFullYear(),
-): Promise<TaiyiResult> {
-  const { generateTaiyi } = await import('mingyu-core/taiyi');
-  return scope === 'year' ? generateTaiyi({ year, scope }) : generateTaiyi({ date, scope });
+): Promise<ReadingResult> {
+  return runDivination('taiyi', date, undefined, { taiyiScope: scope, taiyiYear: year });
 }
 
-export async function runSpecifiedSsgw(number: number, now = new Date()): Promise<SsgwData> {
+export async function runSpecifiedSsgw(number: number, now = new Date()): Promise<ReadingResult> {
   if (!Number.isInteger(number) || number < 1 || number > 92) throw new Error('签号应在 1 至 92 之间。');
-  return (await import('mingyu-core/divination/ssgw')).resolveSignByNumber(number, now);
+  const rules = loadV2Rules();
+  return wrapV2ChartData(await runV2('ssgw', {
+    question: `三山国王灵签第${number}签解读`,
+    divinationTime: wholeSecondIsoNow(now),
+    ssgw: { method: 'manual', number },
+    prompt: { includeClassics: rules.prompt.includeClassics },
+  }));
 }
 
-export async function previewInteractiveSsgw(signSample: number, now = new Date()): Promise<SsgwData> {
+export async function previewInteractiveSsgw(signSample: number, now = new Date()): Promise<ReadingResult> {
   if (!Number.isFinite(signSample) || signSample < 0 || signSample >= 1) throw new Error('抽签随机样本无效。');
-  return (await import('mingyu-core/divination/ssgw')).resolveSignByNumber(Math.floor(signSample * 92) + 1, now);
+  const number = Math.floor(signSample * 92) + 1;
+  return runSpecifiedSsgw(number, now);
+}
+
+function evaluateCupThrow(pair: readonly [number, number]) {
+  const firstFlat = pair[0] < 0.5;
+  const secondFlat = pair[1] < 0.5;
+  if (firstFlat !== secondFlat) return { kind: '圣杯', confirmed: true };
+  if (firstFlat && secondFlat) return { kind: '笑杯', confirmed: false };
+  return { kind: '阴杯', confirmed: false };
 }
 
 export async function finishInteractiveSsgw(
   signSample: number,
   cupSamples: readonly number[],
   now = new Date(),
-): Promise<SsgwData> {
+): Promise<ReadingResult> {
+  if (!Number.isFinite(signSample) || signSample < 0 || signSample >= 1) throw new Error('抽签随机样本无效。');
   if (cupSamples.length % 2 !== 0) throw new Error('每次掷杯必须包含两枚杯面。');
-  return (await import('mingyu-core/divination/ssgw')).drawRandomSign(now, { replay: [signSample, ...cupSamples] });
+  const number = Math.floor(signSample * 92) + 1;
+  const base = await runSpecifiedSsgw(number, now);
+  const throws: Array<{ kind: string; confirmed: boolean }> = [];
+  for (let i = 0; i < cupSamples.length; i += 2) {
+    throws.push(evaluateCupThrow([cupSamples[i]!, cupSamples[i + 1]!]));
+  }
+  const confirmed = throws.some((t) => t.confirmed);
+  return {
+    ...base,
+    draw: {
+      ...(base.draw || {}),
+      mode: 'interactive',
+      throws,
+      confirmed,
+      statusText: confirmed ? '掷得圣杯定签' : '掷杯未获圣杯，可静心重抽',
+    },
+  };
 }
 
 function ziweiTargetDate(currentTime: Date, targetYear?: number) {
@@ -581,62 +770,47 @@ function localDateKey(date: Date) {
 }
 
 export async function runZiweiChart(birth: BirthForm, options: ZiweiFortuneRequest = { scope: 'full' }): Promise<ZiweiChartData> {
-  const [{ buildZiweiChartInput, calculateZiweiChart }, { buildZiweiPrompt, getZiweiPromptCalculationScopes }] = await Promise.all([
-    import('mingyu-core/ziwei/iztro'),
-    import('mingyu-core/prompt'),
-  ]);
-  const { year, month, day, hour, minute } = parseBirthDate(birth);
-  const input = buildZiweiChartInput({
-    name: birth.name || '未命名',
-    gender: birth.gender,
-    dateType: birth.dateType === 'lunar' ? 'lunar' : 'solar',
-    year,
-    month,
-    day,
-    timeIndex: hourIndex(hour),
-    isLeapMonth: birth.dateType === 'lunar' && birth.isLeapMonth,
-    useTrueSolarTime: birth.timeBasis === 'trueSolar',
-    birthHour: hour,
-    birthMinute: minute,
-    birthLongitude: birth.longitude,
-    timezone: Number(birth.timezone) || 8,
-    applyChinaDst: true,
-  });
+  const rules = loadV2Rules();
   const currentTime = options.currentTime ?? new Date();
   const targetTime = ziweiTargetDate(currentTime, options.year);
   const horoscopeDate = localDateKey(targetTime);
-  const horoscopeTimeIndex = hourIndex(targetTime.getHours());
-  const scopes: ScopeType[] = options.scope === 'origin'
-    ? ['origin']
-    : options.scope === 'decadal'
-      ? ['origin', 'decadal']
-      : options.scope === 'yearly'
-        ? ['origin', 'decadal', 'yearly']
-        : getZiweiPromptCalculationScopes(options.scope);
-  const runtime = await calculateZiweiChart(input, {
-    scopes,
-    skipAnalysis: true,
-    horoscopeContext: {
-      dateStr: horoscopeDate,
-      hourIndex: horoscopeTimeIndex,
+  const normalizedBirth = birth.clockKind === 'range'
+    ? { ...birth, clockKind: 'unknown' as const }
+    : birth;
+  const isExact = (normalizedBirth.clockKind ?? 'exact') === 'exact';
+  const mappedScope = options.scope === 'natal' ? 'origin' : options.scope;
+
+  const v2Result = await runV2('ziwei', {
+    question: '请解析本命十二宫、四化飞星与岁运走势。',
+    gender: normalizedBirth.gender,
+    ...toV2BaziBirthOrRange(normalizedBirth),
+    ...(isExact ? { referenceTime: wholeSecondIsoNow(targetTime) } : {}),
+    includeTimeline: rules.ziwei.includeTimeline,
+    rules: {
+      algorithm: rules.ziwei.algorithm,
+      mutagenSchool: rules.ziwei.mutagenSchool,
+      leapMonthMode: rules.ziwei.leapMonthMode,
+      plateType: rules.ziwei.plateType,
+      tianmaMode: rules.ziwei.tianmaMode,
+      yearDivide: rules.ziwei.yearDivide,
+      horoscopeDivide: rules.ziwei.horoscopeDivide,
+      ageDivide: rules.ziwei.ageDivide,
+      dayDivide: rules.ziwei.dayDivide,
+    },
+    prompt: {
+      ...(isExact && ['origin', 'full', 'decadal', 'yearly', 'monthly', 'daily'].includes(mappedScope)
+        ? { scope: mappedScope }
+        : {}),
+      includeClassics: rules.prompt.includeClassics,
     },
   });
-  const payloadByScope = runtime.payloadByScope as ZiweiChartData['payloadByScope'];
-  const requestedPayload = options.scope === 'decadal' || options.scope === 'yearly'
-    ? payloadByScope[options.scope]
-    : undefined;
-  const payload = requestedPayload || payloadByScope.origin;
 
+  const rawData = v2Result.data as Record<string, any>;
+  parseBirthDateParts(normalizedBirth);
   return {
     kind: 'ziwei',
-    payload,
-    payloadByScope,
-    decadalTimeline: runtime.decadalTimeline,
-    prompt: compactReadingPrompt(buildZiweiPrompt({
-      runtime,
-      scope: options.scope,
-      currentTime: targetTime,
-    })),
+    ...rawData,
+    prompt: compactReadingPrompt(v2Result.prompt?.text || ''),
     ziweiFortuneScope: options.scope,
     fortuneDate: horoscopeDate,
     birth: {
@@ -646,88 +820,80 @@ export async function runZiweiChart(birth: BirthForm, options: ZiweiFortuneReque
       time: birth.time,
       locationName: birth.locationName,
     },
-    calendar: getBirthCalendarInfo(birth),
+    calendar: getBirthCalendarInfo(normalizedBirth),
+    v2Result,
   };
 }
 
 export function formatReadingSummary(kind: DivinationKind, result: ReadingResult): string {
-  if (kind === 'meihua') {
-    const reading = result as MeihuaData;
-    return `主卦「${reading.mainHexagram.name}」${reading.changedHexagram ? `变「${reading.changedHexagram.name}」` : ''}，体用关系为${reading.analysis.tiYongRelation}。${reading.mainHexagram.description}`;
+  const v2Summary = result?.v2Result?.summary;
+  if (v2Summary?.lines?.length) {
+    const tags = Array.isArray(v2Summary.tags) && v2Summary.tags.length ? `${v2Summary.tags.join(' · ')}。` : '';
+    return `${tags}${v2Summary.lines[0]}`;
+  }
+  if (kind === 'meihua' && result?.mainHexagram) {
+    return `主卦「${result.mainHexagram.name}」${result.changedHexagram ? `变「${result.changedHexagram.name}」` : ''}，体用关系为${result.analysis?.tiYongRelation || '已排出'}。`;
   }
   if (kind === 'liuyao') {
-    const reading = result as LiuyaoData;
-    return `本卦「${reading.originalName}」${reading.changedName ? `，动而化「${reading.changedName}」` : '，此卦暂无动爻'}。${reading.specialAdvice || '世爻与动爻信息已纳入本次排盘。'}`;
+    return `本卦「${result.originalName}」${result.changedName ? `，动而化「${result.changedName}」` : '，此卦暂无动爻'}。`;
   }
   if (kind === 'ssgw') {
-    const reading = result as SsgwData;
-    return `第 ${reading.number} 签 · ${reading.title}。${reading.poem}`;
+    return `第 ${result.number} 签 · ${result.title}。${result.poem}`;
   }
-  if (kind === 'xiaoliuren') {
-    const reading = result as XiaoliurenData;
-    return `月宫${reading.sequence.month.name}、日宫${reading.sequence.day.name}、时宫${reading.sequence.hour.name}，以${reading.primary.name}为本课主象。${reading.primary.verse}`;
+  if (kind === 'xiaoliuren' && result?.sequence) {
+    return `月宫${result.sequence.month.name}、日宫${result.sequence.day.name}、时宫${result.sequence.hour.name}，以${result.primary?.name}为本课主象。`;
   }
   if (kind === 'jinkoujue') {
-    return (result as JinkoujueData).summary;
+    return typeof result.summary === 'string' ? result.summary : '金口诀四位已排出。';
   }
   if (kind === 'qimen') {
-    const reading = result as QimenData;
-    const tags = reading.patternTags?.slice(0, 2).join('、');
-    return `${reading.isYangDun ? '阳遁' : '阴遁'}${reading.juShu}局，值符${reading.zhiFu}、值使${reading.zhiShi}${tags ? `，盘面见${tags}` : ''}。${reading.yingQi?.description || '先看用神宫与方位建议，再决定行动节奏。'}`;
+    return `${result.isYangDun ? '阳遁' : '阴遁'}${result.juShu}局，值符${result.zhiFu}、值使${result.zhiShi}。`;
   }
   if (kind === 'liuren') {
-    const reading = result as LiurenData;
-    return `${reading.transmissionRule || '四课三传'}：${reading.threeTransmissions.map((item) => `${item.stage}${item.branch}`).join('、')}。${reading.transmissionSummary || reading.lessonSummary || '从初传到末传观察事情的推进层次。'}`;
+    const trans = Array.isArray(result.threeTransmissions) ? result.threeTransmissions.map((i: any) => `${i.stage || ''}${i.branch}`).join('、') : '';
+    return `${result.transmissionRule || '四课三传'}：${trans}`;
   }
   if (kind === 'taiyi') {
-    const reading = result as TaiyiResult;
-    const conditions = reading.judgments.slice(0, 2).map((item) => item.split('；')[0]).join('；');
-    const scopeLabel = { year: '年计', month: '月计', day: '日计', hour: '时计' }[reading.scope];
-    return `${reading.ganZhi}${scopeLabel}太乙${reading.yinYang}第${reading.bureau}局，太乙在${reading.taiyiPosition}，文昌在${reading.wenChangPosition}，始击在${reading.shiJiPosition}。主算${reading.lordCount}、客算${reading.guestCount}、定算${reading.setCount}${conditions ? `；${conditions}` : ''}。`;
+    return `${result.ganZhi || ''}太乙${result.yinYang || ''}第${result.bureau || ''}局，主算${result.lordCount ?? ''}、客算${result.guestCount ?? ''}。`;
   }
   if (kind === 'wuyun-liuqi') {
-    const reading = result as WuyunLiuqiResult;
-    const conformities = reading.annualConformities.names.join('、');
-    return `${reading.input.yearGanZhi}年中运${reading.annualMovement.name}${reading.annualMovement.strength}，${reading.sitian.name}司天、${reading.zaiquan.name}在泉，气运关系为${reading.annualRelation.kind}${conformities ? `，岁气见${conformities}` : ''}。`;
+    return `${result.input?.yearGanZhi || ''}年中运${result.annualMovement?.name || ''}，${result.sitian?.name || ''}司天、${result.zaiquan?.name || ''}在泉。`;
   }
   if (kind === 'huangji-jingshi') {
-    const reading = result as HuangjiJingshiResult;
-    const forecast = reading.forecast;
-    if (!forecast) return `${reading.input.year} 年位于本元第 ${reading.position.hui.indexInYuan} 会、第 ${reading.position.yun.indexInYuan} 运、第 ${reading.position.shi.indexInYuan} 世。`;
-    if (reading.dateTimeForecast) {
-      const dateTime = reading.dateTimeForecast;
-      return `${dateTime.civilTime.dateTime}以${dateTime.hexagrams.annual.name}为值年卦，月经卦${dateTime.hexagrams.monthJing.name}、日卦${dateTime.hexagrams.daily.name}、时经卦${dateTime.hexagrams.hourJing.name}。`;
-    }
-    return `${reading.input.year}年（${forecast.hexagrams.annual.ganzhi}）值年卦为${forecast.hexagrams.annual.name}，当前处于${forecast.hexagrams.decade.hexagram.shortName}十年卦、${forecast.hexagrams.sixtyYear.hexagram.shortName}六十年统卦与${forecast.hexagrams.yun.hexagram.shortName}运卦周期。`;
+    return `皇极经世已排出。`;
   }
   if (kind === 'almanac') {
-    const reading = result as AlmanacData;
-    const first = reading.days[0];
-    return first ? `${reading.topicLabel}可优先看 ${first.date}（${first.weekday}），${first.highlights.slice(0, 2).join('；') || '宜结合当天宜忌与个人安排判断。'}` : '这段日期内没有可展示的择日结果。';
+    const first = result.days?.[0];
+    return first ? `${result.topicLabel}可优先看 ${first.date}（${first.weekday}）。` : '这段日期内没有可展示的择日结果。';
   }
   if (kind === 'bazi') {
-    const reading = result as BaziChartResult;
-    const missing = reading.wuxingStrength.missing.length ? `，五行缺${reading.wuxingStrength.missing.join('、')}` : '';
-    return `四柱为${reading.pillars.year.ganZhi} ${reading.pillars.month.ganZhi} ${reading.pillars.day.ganZhi} ${reading.pillars.hour.ganZhi}，日主属${reading.dayMaster.element}${missing}。`;
+    const p = result.chart?.pillars || result.pillars;
+    if (p?.year) return `四柱为${p.year.ganZhi} ${p.month.ganZhi} ${p.day.ganZhi} ${p.hour.ganZhi}。`;
+    return '八字出生时段候选差异分析已完成。';
   }
   if (kind === 'ziwei') {
-    const reading = result as ZiweiChartData;
-    const basic = reading.payload.basic_info;
-    return `${reading.birth.name}为${basic.gender}，命宫在${basic.soul_palace_branch || '本命'}，身宫在${basic.body_palace_branch || '身命'}，十二宫盘已完成。`;
+    const natal = result.natal;
+    if (natal) return `${result.birth?.name || ''}命宫在${natal.soulBranch}，身宫在${natal.bodyBranch}，${natal.fiveElementsClass}。`;
+    return '紫微斗数十二宫盘已完成。';
   }
   if (kind === 'qizheng') {
-    const reading = result as QizhengChartData;
-    const emphasized = reading.stars.filter((star) => star.dignity && star.dignity !== '平' && star.dignity !== '—');
-    return `${reading.birth.name}的七政四余盘已完成，命主${reading.mingZhu}，十一星分布于二十八宿与十二宫${emphasized.length ? `，其中${emphasized.slice(0, 3).map((star) => `${star.name}${star.dignity}`).join('、')}` : ''}。`;
+    return `${result.birth?.name || ''}的七政四余盘已完成，命主${result.mingZhu}，共 ${result.stars?.length || 0} 曜。`;
   }
-  const reading = result as AstrolabeData;
-  const sun = reading.planets.find((point) => point.label === '太阳');
-  const rising = reading.angles.find((point) => point.label === '上升');
-  return `${reading.birth.name}的太阳位于${sun?.sign || '未知'}，上升位于${rising?.sign || '未知'}，本命盘共计算 ${reading.aspects.length} 个主要相位。`;
+  if (kind === 'astrolabe') {
+    return `${result.birth?.name || ''}的西洋星盘已计算完成。`;
+  }
+  return kindMeta[kind]?.label || '推演已完成';
 }
 
 export function getReadingTimestamp(result: ReadingResult, fallback = Date.now()) {
-  return 'timestamp' in result && typeof result.timestamp === 'number' ? result.timestamp : fallback;
+  if (result && typeof result === 'object') {
+    if ('timestamp' in result && typeof result.timestamp === 'number') return result.timestamp;
+    if (result.v2Result?.currentTime) {
+      const parsed = Date.parse(result.v2Result.currentTime);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return fallback;
 }
 
 export function formatReadingTime(timestamp: number): string {

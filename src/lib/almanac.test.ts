@@ -7,7 +7,7 @@ import {
 } from './almanac';
 
 describe('择日事项与分级', () => {
-  it('个人择日支持同时核对多位参与人', () => {
+  it('个人择日支持同时核对多位参与人', async () => {
     const baseProfile = {
       label: '参与人',
       name: '参与人',
@@ -21,7 +21,7 @@ describe('择日事项与分级', () => {
       longitude: '116.4074',
       timezone: '8',
     };
-    const result = generateLocalAlmanac({
+    const result = await generateLocalAlmanac({
       mode: 'personal',
       topic: 'marriage-wedding',
       startDate: '2026-08-08',
@@ -49,8 +49,8 @@ describe('择日事项与分级', () => {
       .every((label) => labels.has(label))).toBe(true);
   });
 
-  it('现代事项同样按明确宜项给出可用日期', () => {
-    const result = generateLocalAlmanac({
+  it('现代事项同样按明确宜项给出可用日期', async () => {
+    const result = await generateLocalAlmanac({
       mode: 'general',
       topic: 'career-interview',
       startDate: '2026-08-08',
@@ -66,8 +66,8 @@ describe('择日事项与分级', () => {
     expect(usable.every((item) => !['求职面试', '对应的传统宜项', '雇佣', '会亲友'].some((text) => item.reason.includes(text)))).toBe(true);
   });
 
-  it('只把有明确宜项且没有强限制的日期列为可用', () => {
-    const result = generateLocalAlmanac({
+  it('只把有明确宜项且没有强限制的日期列为可用', async () => {
+    const result = await generateLocalAlmanac({
       mode: 'general',
       topic: 'marriage-wedding',
       startDate: '2026-08-08',
@@ -83,8 +83,8 @@ describe('择日事项与分级', () => {
     expect(new Set(usable.map((item) => item.level)).size).toBeGreaterThan(1);
   });
 
-  it('按具体事项匹配宜忌，不用宽泛父类替代', () => {
-    const result = generateLocalAlmanac({
+  it('按具体事项匹配宜忌，不用宽泛父类替代', async () => {
+    const result = await generateLocalAlmanac({
       mode: 'general',
       topic: 'move-entry',
       startDate: '2026-08-08',

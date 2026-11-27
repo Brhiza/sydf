@@ -134,6 +134,29 @@ function isSupportedModernResult(kind: DivinationKind, data: Record<string, unkn
         && isObject(data.timeInfo);
     case 'ssgw':
       return optionalNumber(data.number) !== undefined && typeof data.title === 'string' && typeof data.poem === 'string';
+    case 'zhuge':
+      return typeof data.mode === 'string';
+    case 'xiaoliuren':
+      return isObject(data.sequence) && isObject(data.primary);
+    case 'jinkoujue':
+      return isObject(data.positions) && isObject(data.ganzhi);
+    case 'liuren':
+      return Array.isArray(data.threeTransmissions) && Array.isArray(data.fourLessons);
+    case 'taiyi':
+    case 'wuyun-liuqi':
+    case 'huangji-jingshi':
+    case 'qimen-lifetime':
+    case 'minglu':
+    case 'bazi-reverse':
+    case 'bazi-ziwei':
+    case 'bazhai':
+    case 'xuankong':
+    case 'residential':
+    case 'bazi':
+    case 'ziwei':
+    case 'astrolabe':
+    case 'qizheng':
+      return isObject(data);
     default:
       return false;
   }
@@ -234,8 +257,13 @@ export function isLegacyHistoryRecord(record: HistoryRecordEntry): record is Leg
 
 export function getHistoryRecordCategory(record: HistoryRecordEntry): HistoryRecordCategory {
   if (record.kind === 'name-number') return record.tool === 'zhuge' || record.tool === 'kongming' ? 'oracle' : 'tools';
-  if (record.kind === 'ssgw') return 'oracle';
-  if (['bazi', 'ziwei', 'astrolabe', 'qizheng'].includes(record.kind) || record.methodLabel === '八字紫微合参') return 'chart';
+  if (record.kind === 'ssgw' || record.kind === 'zhuge') return 'oracle';
+  if (
+    ['bazi', 'ziwei', 'astrolabe', 'qizheng', 'bazi-ziwei', 'qimen-lifetime', 'minglu', 'bazi-reverse'].includes(record.kind)
+    || record.methodLabel === '八字紫微合参'
+  ) {
+    return 'chart';
+  }
   return 'divination';
 }
 
@@ -249,11 +277,15 @@ export function isCurrentHistoryRecord(value: unknown): value is ReadingRecord {
   return optionalNumber(value.createdAt) !== undefined && isObject(value.result);
 }
 
+function isKnownNameNumberTool(tool: unknown): boolean {
+  return tool === 'kongming' || nameNumberTools.some((item) => item.value === tool);
+}
+
 export function parseStoredHistory(value: unknown): HistoryRecordEntry[] {
   if (!Array.isArray(value)) return [];
   return value.filter((record): record is HistoryRecordEntry => {
     if (isObject(record) && record.kind === 'name-number') return isNonEmptyString(record.id)
-      && nameNumberTools.some(tool => tool.value === record.tool)
+      && isKnownNameNumberTool(record.tool)
       && isNonEmptyString(record.methodLabel) && typeof record.question === 'string'
       && optionalNumber(record.createdAt) !== undefined && isObject(record.result)
       && typeof record.result.title === 'string' && typeof record.result.summary === 'string'
@@ -285,7 +317,9 @@ export function parseNameNumberHistory(value: unknown): NameNumberHistoryRecord[
   if (!Array.isArray(value)) return [];
   const candidates = value.filter(isObject).map(record => ({
     id: record.id, kind: 'name-number', tool: record.tool,
-    methodLabel: nameNumberTools.find(tool => tool.value === record.tool)?.label,
+    methodLabel: record.tool === 'kongming'
+      ? '诸葛神数（孔明铜钱）'
+      : nameNumberTools.find(tool => tool.value === record.tool)?.label,
     question: record.question, createdAt: record.createdAt, result: record.result,
     caseId: record.caseId, caseLabel: record.caseLabel, profile: record.profile,
     context: { label: record.caseLabel || (isObject(record.profile) ? record.profile.label : '') },

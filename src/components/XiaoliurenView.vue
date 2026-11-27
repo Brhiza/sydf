@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import UIPickerView from './UIPickerView.vue';
 import { UiBadge, UiDateNavigator, UiNotice, UiReadingGrid, UiReadingLead, UiReadingRows, UiReadingSection, UiReadingWorkspace, UiToolPage } from './ui';
 import {
@@ -7,6 +7,7 @@ import {
   formatXiaoliurenInput,
   getXiaoliurenPresentationImage,
   parseXiaoliurenInput,
+  type LocalXiaoliurenReading,
 } from '../lib/xiaoliuren';
 
 interface PickerOption {
@@ -37,10 +38,14 @@ const SHICHEN_OPTIONS = [
 ] as const;
 
 const inputValue = ref(formatXiaoliurenInput());
-const reading = ref(calculateLocalXiaoliuren(inputValue.value));
+const reading = ref<LocalXiaoliurenReading | null>(null);
 const error = ref('');
 const pickerOpen = ref(false);
 const pickerValues = ref<string[]>([]);
+const xlrRule = ref<'common' | 'duoneng'>('common');
+const xlrZiHourMode = ref<'00:00' | '23:00'>('00:00');
+const xlrLeapMonthMode = ref<'same' | 'next' | 'split-15'>('same');
+const xlrNumbersText = ref('');
 
 function shichenValueFromHour(hour: number) {
   return SHICHEN_OPTIONS[Math.floor((hour + 1) / 2) % 12]?.value || '00';
@@ -81,7 +86,7 @@ const selectedShichen = computed(() => {
   return SHICHEN_OPTIONS.find((option) => option.value === value) || SHICHEN_OPTIONS[0];
 });
 
-const actionRows = computed(() => reading.value.presentation.actions.map((item, index) => ({
+const actionRows = computed(() => (reading.value?.presentation.actions || []).map((item, index) => ({
   key: item.title,
   marker: String(index + 1),
   title: item.title,
@@ -90,7 +95,7 @@ const actionRows = computed(() => reading.value.presentation.actions.map((item, 
 })));
 
 const insightRows = computed(() => [
-  ...reading.value.presentation.insights.map((item) => ({
+  ...(reading.value?.presentation.insights || []).map((item) => ({
     key: item.label,
     marker: item.label.slice(0, 1),
     title: item.label,
@@ -99,25 +104,42 @@ const insightRows = computed(() => [
   })),
 ]);
 
-function calculate() {
+async function calculate() {
   try {
-    reading.value = calculateLocalXiaoliuren(inputValue.value);
+    const nums = xlrNumbersText.value.trim().split(/[\s,，、]+/).filter(Boolean).map(Number);
+    const numbers = nums.length === 3 && nums.every((n) => Number.isInteger(n) && n > 0)
+      ? ([nums[0], nums[1], nums[2]] as [number, number, number])
+      : undefined;
+    if (xlrNumbersText.value.trim() && !numbers) {
+      throw new Error('三数起课请输入三个正整数，如 3 7 12。');
+    }
+    reading.value = await calculateLocalXiaoliuren(inputValue.value, {
+      rule: xlrRule.value,
+      ziHourMode: xlrZiHourMode.value,
+      leapMonthMode: xlrLeapMonthMode.value,
+      ...(numbers ? { numbers } : {}),
+    });
     error.value = '';
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : '起课没有完成，请检查日期和时间。';
   }
 }
 
+onMounted(() => {
+  void calculate();
+});
+
 function shiftTime(hours: number) {
   const date = parseXiaoliurenInput(inputValue.value);
   date.setTime(date.getTime() + hours * 60 * 60 * 1000);
   inputValue.value = formatXiaoliurenInput(date);
-  calculate();
+  void calculate();
 }
 
 function resetNow() {
+  xlrNumbersText.value = '';
   inputValue.value = formatXiaoliurenInput();
-  calculate();
+  void calculate();
 }
 
 function openPicker() {
@@ -147,7 +169,7 @@ function confirmPicker(values: string[]) {
   <UiToolPage class="screen xlr-screen" toolbar-label="起课日期和时间">
     <template #toolbar-primary>
       <UiDateNavigator
-        :label="`${reading.dateLabel} · ${selectedShichen.range}`"
+        :label="reading ? `${reading.dateLabel} · ${selectedShichen.range}` : selectedShichen.range"
         select-label="选择小六壬起课日期和时间"
         previous-label="查看前一个时辰"
         next-label="查看后一个时辰"
@@ -159,9 +181,38 @@ function confirmPicker(values: string[]) {
       />
     </template>
 
+    <details class="xlr-v2-options">
+      <summary>掌诀口径与三数活起</summary>
+      <div class="xlr-v2-grid">
+        <label><span>掌诀</span>
+          <select v-model="xlrRule" @change="calculate">
+            <option value="common">通行掌诀</option>
+            <option value="duoneng">多能鄙事法</option>
+          </select>
+        </label>
+        <label><span>晚子时</span>
+          <select v-model="xlrZiHourMode" @change="calculate">
+            <option value="00:00">0点换日</option>
+            <option value="23:00">23点换日</option>
+          </select>
+        </label>
+        <label><span>闰月</span>
+          <select v-model="xlrLeapMonthMode" @change="calculate">
+            <option value="same">作本月论</option>
+            <option value="next">作下月论</option>
+            <option value="split-15">十五日前后分</option>
+          </select>
+        </label>
+        <label><span>三数起课(选填)</span>
+          <input v-model="xlrNumbersText" placeholder="如 3 7 12" @change="calculate">
+        </label>
+      </div>
+    </details>
+
     <UiNotice v-if="error" class="xlr-error" tone="error" compact>{{ error }}</UiNotice>
 
     <UiReadingWorkspace
+      v-if="reading"
       class="xlr-reading"
     >
       <template #hero-media>
@@ -239,6 +290,12 @@ function confirmPicker(values: string[]) {
 
 <style scoped>
 .xlr-error { margin: 0 0 var(--ds-space-3); }
+.xlr-v2-options { border: 1px solid var(--ds-line); border-radius: var(--ds-radius-sm); margin: 0 0 var(--ds-space-3); padding: 8px 12px; }
+.xlr-v2-options summary { cursor: pointer; font-size: var(--ds-text-xs); font-weight: 600; color: var(--ds-text-secondary); }
+.xlr-v2-grid { display: grid; gap: 8px 12px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); margin-top: 8px; }
+.xlr-v2-grid label { display: grid; gap: 4px; font-size: var(--ds-text-xs); color: var(--ds-text-secondary); }
+.xlr-v2-grid select,
+.xlr-v2-grid input { background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: var(--ds-radius-sm); font-size: var(--ds-text-xs); padding: 5px 8px; }
 
 .xlr-ganzhi {
   color: var(--ds-text-tertiary);

@@ -24,7 +24,7 @@ const props = defineProps<{
   kind: CastingKind;
   qimenScope: 'hour' | 'day' | 'month' | 'year';
   qimenLayout: 'zhuanpan' | 'feipan';
-  qimenJuMethod: 'chaibu' | 'zhirun';
+  qimenJuMethod: 'chaibu' | 'zhirun' | 'maoshan';
   taiyiScope: 'year' | 'month' | 'day' | 'hour';
   initialMode: CastingPreference;
 }>();

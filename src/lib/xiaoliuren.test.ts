@@ -13,8 +13,8 @@ describe('小六壬本地时间课', () => {
     expect(formatXiaoliurenInput(date)).toBe('2026-08-08T10:30');
   });
 
-  it('生成可复核的月、日、时顺数轨迹', () => {
-    const reading = calculateLocalXiaoliuren('2026-08-08T10:30');
+  it('生成可复核的月、日、时顺数轨迹', async () => {
+    const reading = await calculateLocalXiaoliuren('2026-08-08T10:30');
     const { calculation, sequence, primary } = reading.data;
 
     expect(calculation.monthPalaceIndex).toBe((calculation.lunarMonth - 1) % 6);

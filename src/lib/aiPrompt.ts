@@ -1,5 +1,6 @@
 import type { AiAnswerPreference } from './ai';
-import { PROMPT_ANSWER_FRAMEWORK } from 'mingyu-core/prompt';
+
+const PROMPT_ANSWER_FRAMEWORK = '先给出明确的倾向或吉凶定性，再说明主要理据及其生克演变；涉及阶段变化时，依据已列干支时段、节令或时间层级说明。';
 
 export type AiPromptMode = 'ask' | 'divination' | 'chart' | 'compatibility' | 'fengshui';
 export type AiPromptAnswerPreference = AiAnswerPreference;
@@ -27,7 +28,7 @@ export interface AiPromptPayload {
   };
 }
 
-const MAX_CONTEXT_LENGTH = 26000;
+const MAX_CONTEXT_LENGTH = 48000;
 const MAX_CONVERSATION_MESSAGES = 12;
 const MAX_CONVERSATION_MESSAGE_LENGTH = 4000;
 const MAX_CONVERSATION_LENGTH = 16000;
@@ -136,7 +137,7 @@ function stripDisclaimerClauses(value: string) {
 function compactReadingLine(value: string) {
   const trimmed = stripDisclaimerClauses(value).trim();
   if (!trimmed) return '';
-  if (/^(?:[-*]\s*)?(?:旺衰依据|格局依据|取用脉络|十神归类|特殊宫位|日主十二运|传统依据|传统旁证|古籍依据|底层依据|流派任务|流派依据|流派盘面资料|断法\d*|断法任务|合参任务|资料覆盖|结构标记|动态宫位|起课依据|大运总览|取证顺序|证据分级|资料来源|文献来源|算法版本)[：:]/.test(trimmed)) return '';
+  if (/^(?:[-*]\s*)?(?:旺衰依据|格局依据|取用脉络|十神归类|特殊宫位|日主十二运|传统依据|传统旁证|底层依据|流派任务|流派依据|流派盘面资料|断法\d*|断法任务|合参任务|资料覆盖|结构标记|动态宫位|起课依据|大运总览|取证顺序|证据分级|资料来源|文献来源|算法版本)[：:]/.test(trimmed)) return '';
   if (/^选定资料[：:]/.test(trimmed)) return '';
   const elementFocus = trimmed.match(/^出现[：:].*结构比较优先[：:]\s*(.+)$/);
   if (elementFocus) return `结构侧重：${elementFocus[1]}`;
@@ -160,7 +161,7 @@ function compactReadingLine(value: string) {
 }
 
 export function compactReadingPrompt(value: string) {
-  const excludedHeadings = /^(?:传统依据|古籍依据|底层依据|当前时间|问题|任务|综合任务|固定解读框架|固定取证方法|解读要求|回答要求|计算链|证据汇总|规则来源|数据版本|资料边界|解释限制|内部说明|分析方法|取证方法|输出格式|免责声明|风险提示|注意事项|使用提示)$/;
+  const excludedHeadings = /^(?:当前时间|问题|任务|综合任务|固定解读框架|固定取证方法|解读要求|回答要求|计算链|证据汇总|规则来源|数据版本|资料边界|解释限制|内部说明|分析方法|取证方法|输出格式|免责声明|风险提示|注意事项|使用提示)$/;
   const excludedHeadingPattern = /(?:计算链|证据链|证据汇总|规则来源|版本说明|接口信息|固定(?:解读)?框架|固定取证方法|取证顺序|内部说明|输出格式|出生时间校正|合参原则)/;
   const technicalLine = /^(?:[-*]\s*)?(?:计算链(?:概览)?|证据链(?:状态)?|证据汇总|反证与应期边界|规则来源|数据版本|算法版本|资料来源|文献来源|接口信息|模型信息|解释限制|内部说明|schema|version|payload|calculationChain|evidenceChain)[：:]/i;
   const lines = value.replace(/\r\n?/g, '\n').split('\n');

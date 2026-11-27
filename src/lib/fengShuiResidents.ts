@@ -1,5 +1,5 @@
-import { baziCalculator } from 'mingyu-core/bazi';
-import { buildChartReadingPrompt } from './chartPrompt';
+import { runV2 } from './mingyuV2';
+import { toV2BaziBirthOrRange } from './v2Birth';
 import { caseBirthSummary, caseDisplayName, type SelectableCaseProfile } from './caseSelection';
 
 export interface FengShuiResidentBaziEntry {
@@ -24,7 +24,7 @@ function compactPrompt(value: string, maxLength = MAX_ENTRY_LENGTH) {
   return (breakAt > maxLength * .75 ? slice.slice(0, breakAt) : slice).trimEnd();
 }
 
-export function buildFengShuiResidentBaziContext(profiles: readonly SelectableCaseProfile[]): FengShuiResidentBaziContext {
+export async function buildFengShuiResidentBaziContext(profiles: readonly SelectableCaseProfile[]): Promise<FengShuiResidentBaziContext> {
   const uniqueProfiles = profiles.filter((profile, index, all) => profile.available !== false
     && all.findIndex((candidate) => candidate.id === profile.id) === index);
   const entries: FengShuiResidentBaziEntry[] = [];
@@ -33,25 +33,14 @@ export function buildFengShuiResidentBaziContext(profiles: readonly SelectableCa
   for (const profile of uniqueProfiles) {
     if (remaining <= 600) break;
     try {
-      const [year, month, day] = profile.date.split('-').map(Number);
-      const [hour, minute] = profile.time.split(':').map(Number);
-      const result = baziCalculator.calculateBazi({
-        year,
-        month,
-        day,
-        timeIndex: Math.floor(((hour + 1) % 24) / 2),
-        birthHour: hour,
-        birthMinute: minute,
+      const birthInput = toV2BaziBirthOrRange(profile);
+      const res = await runV2('bazi', {
+        question: '居住人八字命理补充参考',
+        ...birthInput,
         gender: profile.gender,
-        isLunar: profile.dateType === 'lunar',
-        isLeapMonth: profile.dateType === 'lunar' && profile.isLeapMonth,
-        useTrueSolarTime: profile.timeBasis === 'trueSolar',
-        birthPlace: profile.locationName,
-        birthLongitude: Number(profile.longitude),
-        timezone: Number(profile.timezone) || 8,
-        shenShaScope: 'all',
+        prompt: { topic: 'home-move', detailMode: 'compact' },
       });
-      const prompt = compactPrompt(buildChartReadingPrompt('bazi', result), Math.min(MAX_ENTRY_LENGTH, remaining));
+      const prompt = compactPrompt(res.prompt?.text || '', Math.min(MAX_ENTRY_LENGTH, remaining));
       entries.push({
         id: profile.id,
         name: caseDisplayName(profile),
@@ -60,7 +49,7 @@ export function buildFengShuiResidentBaziContext(profiles: readonly SelectableCa
       });
       remaining -= prompt.length;
     } catch {
-      // 单个旧案例资料无法排盘时忽略该成员，其余住宅资料和成员仍可继续使用。
+      // 单个旧案例资料无法排盘时忽略该成员
     }
   }
 

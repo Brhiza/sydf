@@ -7,13 +7,37 @@ import type { SelectableCaseProfile } from '../lib/caseSelection';
 import { snapshotReadingProfile } from '../lib/readingProfile';
 import ChatMarkdown from './ChatMarkdown.vue';
 import AiPromptFallback from './AiPromptFallback.vue';
+import V2ZhouyiView from './V2ZhouyiView.vue';
 import { UiActionBar, UiButton, UiNotice, UiPageShell, UiReadingGrid, UiReadingHero, UiReadingLead, UiReadingRows, UiReadingSection, UiSegmentedControl, UiSelect, UiSignPoem, UiTextField, UiWorkspaceSurface } from './ui';
 
 const props = defineProps<{ profile: SelectableCaseProfile | null; preferences: AiPreferences; aiConfig: AiCustomConfig; oracle?: 'zhuge' | 'kongming'; historyRecord?: NameNumberHistoryRecord | null }>();
 const emit = defineEmits<{ save: [record: NameNumberHistoryRecord] }>();
-const form = reactive<NameNumberInput>({ tool: 'naming', text: '', surname: '', surnameLength: 1, givenNameLength: 2, gender: '通用', preferredCharacters: '', forbiddenCharacters: '', generationCharacter: '', generationPosition: 'first', purpose: 'general', pattern: '', strokes: '', wuxing: '', question: '' });
-form.tool = props.oracle || 'naming';
-const availableTools = nameNumberTools.filter(tool => tool.value !== 'zhuge' && tool.value !== 'kongming');
+const form = reactive<NameNumberInput>({
+  tool: 'naming',
+  text: '',
+  surname: '',
+  surnameLength: 1,
+  givenNameLength: 2,
+  gender: '通用',
+  preferredCharacters: '',
+  forbiddenCharacters: '',
+  generationCharacter: '',
+  generationPosition: 'first',
+  preferredElements: [],
+  purpose: 'general',
+  pattern: '',
+  strokes: '',
+  strokesMin: '',
+  strokesMax: '',
+  radical: '',
+  wuxing: '',
+  zhugeMode: 'text',
+  zhugeNumbers: [1, 2, 3],
+  question: '',
+});
+form.tool = props.oracle ? 'zhuge' : 'naming';
+if (props.oracle === 'kongming') form.zhugeMode = 'coins';
+const availableTools = nameNumberTools.filter(tool => tool.value !== 'zhuge');
 const useBirth = ref(true);
 const loading = ref(false);
 const interpreting = ref(false);
@@ -25,11 +49,33 @@ let controller: AbortController | null = null;
 const current = ref<NameNumberHistoryRecord | null>(null);
 const request = ref<AiInterpretationRequest | null>(null);
 const naming = computed(() => form.tool === 'naming' || form.tool === 'name');
-const toolTitle = computed(() => nameNumberTools.find(tool => tool.value === form.tool)!.label);
-const toolDescription = computed(() => ({ naming: '以姓氏、字义与用字偏好，寻找合适的名字', name: '字义音韵 · 三才五格', characters: '字义、笔画与康熙字典原文', search: '按拼音、笔画与五行选字', number: '号码取数 · 数字组合', zhuge: '三字取数 · 三百八十四签', kongming: '五次阴阳 · 三十二卦' })[form.tool]);
-const toolIcon = computed(() => props.oracle === 'kongming' ? Coins : props.oracle === 'zhuge' ? ScrollText : form.tool === 'number' ? Hash : form.tool === 'search' || form.tool === 'characters' ? Search : BookOpenText);
-const actionLabel = computed(() => ({ naming: '生成姓名', name: '解析姓名', characters: '查询汉字', search: '筛选汉字', number: '解析号码', zhuge: '取数求签', kongming: '起卦' })[form.tool]);
+const toolTitle = computed(() => nameNumberTools.find(tool => tool.value === form.tool)?.label || '诸葛神数（孔明铜钱）');
+const toolDescription = computed(() => ({
+  naming: '以姓氏、字义与用字偏好，寻找合适的名字',
+  name: '字义音韵 · 三才五格',
+  characters: '字义、笔画与康熙字典原文',
+  search: '按拼音、笔画、部首与五行选字',
+  number: '号码取数 · 数字组合',
+  zhuge: form.zhugeMode === 'coins' ? '五枚铜钱 · 孔明三十二课' : form.zhugeMode === 'numbers' ? '三组数字 · 384签' : '三字取数 · 384签',
+  kongming: '五枚铜钱 · 孔明三十二课',
+  zhouyi: '六十四卦 · 十翼经传',
+})[form.tool]);
+const toolIcon = computed(() => (form.tool === 'zhuge' && form.zhugeMode === 'coins') || props.oracle === 'kongming' ? Coins : form.tool === 'zhuge' || props.oracle === 'zhuge' ? ScrollText : form.tool === 'number' ? Hash : form.tool === 'search' || form.tool === 'characters' ? Search : BookOpenText);
+const actionLabel = computed(() => ({
+  naming: '生成姓名',
+  name: '解析姓名',
+  characters: '查询汉字',
+  search: '筛选汉字',
+  number: '解析号码',
+  zhuge: form.zhugeMode === 'coins' ? '铜钱起卦' : '取数求签',
+  kongming: '起卦',
+  zhouyi: '查询经文',
+})[form.tool]);
 const castingMode = computed({ get: () => form.pattern ? 'manual' : 'auto', set: (value: string) => { form.pattern = value === 'manual' ? '11111' : ''; } });
+function togglePreferredElement(el: '金' | '木' | '水' | '火' | '土') {
+  const list = form.preferredElements || [];
+  form.preferredElements = list.includes(el) ? list.filter((item) => item !== el) : [...list, el];
+}
 const resultSections = computed(() => current.value?.result.sections.filter(section => !props.oracle || section.title !== '签诗') || []);
 const signPoem = computed(() => current.value?.result.sections.find(section => section.title === '签诗')?.text || '');
 const oracleRows = computed(() => resultSections.value.map((section,index) => ({ key: index, marker: section.title.slice(0,1), title: section.title, detail: section.text, tone: 'neutral' as const })));
@@ -41,10 +87,44 @@ function candidateSummary(text: string) {
 }
 function characterText(text: string) { return text.split('\n\n康熙字典原文\n')[0]; }
 function characterReference(text: string) { return text.split('\n\n康熙字典原文\n')[1]; }
+const zhouyiAnswer = ref('');
+const zhouyiAiError = ref('');
+const zhouyiRequest = ref<AiInterpretationRequest | null>(null);
 function invalidate() {
   generation++; controller?.abort(); controller = null;
   loading.value = false; interpreting.value = false; error.value = ''; aiError.value = '';
   current.value = null; request.value = null; followup.value = '';
+  zhouyiAnswer.value = ''; zhouyiAiError.value = ''; zhouyiRequest.value = null;
+}
+async function handleZhouyiAskAi(payload: { prompt: string; question: string; v2Result: { summary?: { lines?: string[] }; data?: unknown } }) {
+  if (interpreting.value) return;
+  const ticket = generation; controller?.abort(); controller = new AbortController();
+  const aiPayload: AiInterpretationRequest = {
+    mode: 'ask',
+    method: '周易经文',
+    question: payload.question,
+    reading: {
+      summary: payload.v2Result?.summary?.lines?.[0] || payload.question,
+      data: payload.v2Result?.data || {},
+      prompt: payload.prompt,
+    },
+    preferences: props.preferences,
+    aiConfig: props.aiConfig,
+  };
+  zhouyiRequest.value = aiPayload;
+  interpreting.value = true;
+  zhouyiAiError.value = '';
+  try {
+    const response = await requestAiInterpretation(aiPayload, controller.signal);
+    if (ticket !== generation) return;
+    zhouyiAnswer.value = response.content;
+  } catch (cause) {
+    if (ticket === generation) {
+      zhouyiAiError.value = cause instanceof Error ? cause.message : 'AI 解读未完成，请稍后重试。';
+    }
+  } finally {
+    if (ticket === generation) interpreting.value = false;
+  }
 }
 watch(() => JSON.stringify(props.profile), () => {
   invalidate();
@@ -56,7 +136,7 @@ watch(() => form.tool, () => { form.text = form.tool === 'name' ? props.profile?
 watch([form, useBirth], invalidate, { deep: true, flush: 'sync' });
 onBeforeUnmount(() => { generation++; controller?.abort(); });
 function aiRequest(record: NameNumberHistoryRecord): AiInterpretationRequest {
-  return { mode: 'ask', method: nameNumberTools.find((tool) => tool.value === record.tool)!.label,
+  return { mode: 'ask', method: nameNumberTools.find((tool) => tool.value === record.tool)?.label || '诸葛神数（孔明铜钱）',
     question: record.question || `请解读${record.result.title}。`,
     ...(record.profile ? { profile: record.profile } : {}),
     reading: { summary: record.result.summary, data: {}, prompt: record.result.prompt },
@@ -146,26 +226,71 @@ watch(() => props.historyRecord, record => { if (record) void restore(record); }
         <template v-else-if="form.tool === 'search'">
           <UiTextField v-model="form.text" label="拼音" placeholder="不限" />
           <UiTextField v-model="form.strokes" label="康熙笔画" inputmode="numeric" placeholder="不限" />
+          <UiTextField v-model="form.strokesMin" label="最少笔画" inputmode="numeric" placeholder="选填" />
+          <UiTextField v-model="form.strokesMax" label="最多笔画" inputmode="numeric" placeholder="选填" />
+          <UiTextField v-model="form.radical" label="部首" placeholder="选填" />
           <UiSelect v-model="form.wuxing" label="五行" :options="[{value:'',label:'不限'},...['金','木','水','火','土'].map(value=>({value,label:value}))]" />
         </template>
         <template v-else-if="form.tool === 'number'">
           <UiTextField v-model="form.text" label="号码" required :maxlength="64" placeholder="输入数字或字母编号" />
           <UiSelect v-model="form.purpose" label="用途" :options="[{value:'general',label:'通用编号'},{value:'phone',label:'手机号'},{value:'plate',label:'车牌号'}]" />
         </template>
-        <UiTextField v-else-if="form.tool === 'zhuge'" v-model="form.text" class="wide zhuge-characters" label="三个汉字" required :maxlength="6" placeholder="写下心中想到的三个字" />
-        <section v-else class="kongming-casting wide">
-          <UiSegmentedControl v-model="castingMode" :items="[{value:'auto',label:'随机起卦'},{value:'manual',label:'手动录入'}]" label="起卦方式" equal />
-          <div v-if="castingMode === 'manual'" class="kongming-polarities">
-            <button v-for="(value,index) in form.pattern" :key="index" type="button" :aria-label="`第 ${index + 1} 次：${value === '1' ? '阳' : '阴'}，点击切换`" @click="togglePolarity(index)"><small>{{ ['一','二','三','四','五'][index] }}</small><span :class="{ 'is-yin': value === '0' }"></span><strong>{{ value === '1' ? '阳' : '阴' }}</strong></button>
+        <template v-else-if="form.tool === 'zhuge' || form.tool === 'kongming'">
+          <div class="wide">
+            <UiSegmentedControl
+              :model-value="form.zhugeMode || 'text'"
+              @update:model-value="form.zhugeMode = $event as 'text' | 'numbers' | 'coins'"
+              :items="[{value:'text',label:'汉字三字'},{value:'numbers',label:'三组数字'},{value:'coins',label:'孔明铜钱'}]"
+              label="诸葛起卦方式"
+              equal
+            />
           </div>
-          <p v-else class="kongming-hint">心中默念所问之事，起卦后查看五次阴阳与卦辞。</p>
-        </section>
-        <label v-if="naming && profile" class="name-number-profile wide">
-          <UserRound :size="18" /><span><strong>结合 {{ profile.label }} 的出生资料</strong><small>{{ profile.date }} · {{ profile.time }}</small></span><input v-model="useBirth" type="checkbox" />
-        </label>
-        <UiTextField v-model="form.question" class="wide" label="所问之事" multiline :rows="2" :maxlength="10000" placeholder="写下想了解的事（选填）" />
-        <UiNotice v-if="error" class="wide" tone="error">{{ error }}</UiNotice>
-        <UiActionBar class="wide" :align="oracle ? 'center' : 'end'"><UiButton type="submit" :loading="loading"><component :is="oracle ? Sparkles : form.tool === 'search' || form.tool === 'characters' ? Search : ArrowRight" :size="16" />{{ actionLabel }}</UiButton></UiActionBar>
+          <UiTextField v-if="form.zhugeMode === 'text'" v-model="form.text" class="wide zhuge-characters" label="三个汉字" required :maxlength="6" placeholder="写下心中想到的三个字" />
+          <div v-else-if="form.zhugeMode === 'numbers' && form.zhugeNumbers" class="wide name-number-option-fields">
+            <UiTextField v-model.number="form.zhugeNumbers[0]" label="第一数" type="number" min="0" />
+            <UiTextField v-model.number="form.zhugeNumbers[1]" label="第二数" type="number" min="0" />
+            <UiTextField v-model.number="form.zhugeNumbers[2]" label="第三数" type="number" min="0" />
+          </div>
+          <section v-else class="kongming-casting wide">
+            <UiSegmentedControl v-model="castingMode" :items="[{value:'auto',label:'随机起卦'},{value:'manual',label:'手动录入'}]" label="起卦方式" equal />
+            <div v-if="castingMode === 'manual'" class="kongming-polarities">
+              <button v-for="(value,index) in form.pattern" :key="index" type="button" :aria-label="`第 ${index + 1} 次：${value === '1' ? '阳' : '阴'}，点击切换`" @click="togglePolarity(index)"><small>{{ ['一','二','三','四','五'][index] }}</small><span :class="{ 'is-yin': value === '0' }"></span><strong>{{ value === '1' ? '阳' : '阴' }}</strong></button>
+            </div>
+            <p v-else class="kongming-hint">心中默念所问之事，起卦后查看五次阴阳与卦辞。</p>
+          </section>
+        </template>
+        <div v-if="naming" class="wide">
+          <div class="nn-el-row">
+            <span>喜用五行（选填）</span>
+            <button
+              v-for="el in (['金','木','水','火','土'] as const)"
+              :key="el"
+              type="button"
+              class="nn-el-btn"
+              :class="{ active: (form.preferredElements || []).includes(el) }"
+              @click="togglePreferredElement(el)"
+            >
+              {{ el }}
+            </button>
+          </div>
+        </div>
+        <div v-if="form.tool === 'zhouyi'" class="wide">
+          <V2ZhouyiView :display-level="preferences.displayLevel" @ask-ai="handleZhouyiAskAi" />
+          <UiReadingSection v-if="interpreting || zhouyiAnswer || zhouyiAiError" class="name-number-ai" title="AI 解读">
+            <p v-if="interpreting">正在解读经文……</p>
+            <ChatMarkdown v-else-if="zhouyiAnswer" :content="zhouyiAnswer" />
+            <UiNotice v-if="zhouyiAiError" tone="error">{{ zhouyiAiError }}</UiNotice>
+            <AiPromptFallback v-if="zhouyiRequest && !interpreting" :request="zhouyiRequest" :show-retry="false" />
+          </UiReadingSection>
+        </div>
+        <template v-else>
+          <label v-if="naming && profile" class="name-number-profile wide">
+            <UserRound :size="18" /><span><strong>结合 {{ profile.label }} 的出生资料</strong><small>{{ profile.date }} · {{ profile.time }}</small></span><input v-model="useBirth" type="checkbox" />
+          </label>
+          <UiTextField v-model="form.question" class="wide" label="所问之事" multiline :rows="2" :maxlength="10000" placeholder="写下想了解的事（选填）" />
+          <UiNotice v-if="error" class="wide" tone="error">{{ error }}</UiNotice>
+          <UiActionBar class="wide" :align="oracle ? 'center' : 'end'"><UiButton type="submit" :loading="loading"><component :is="oracle ? Sparkles : form.tool === 'search' || form.tool === 'characters' ? Search : ArrowRight" :size="16" />{{ actionLabel }}</UiButton></UiActionBar>
+        </template>
       </form>
     </UiWorkspaceSurface>
 
@@ -201,6 +326,9 @@ watch(() => props.historyRecord, record => { if (record) void restore(record); }
 </template>
 
 <style scoped>
+.nn-el-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--ds-text-xs); color: var(--ds-text-secondary); }
+.nn-el-btn { background: var(--ds-surface-muted); border: 1px solid var(--ds-line); border-radius: 999px; cursor: pointer; font-size: var(--ds-text-xs); padding: 4px 12px; }
+.nn-el-btn.active { background: var(--ds-accent-soft); border-color: var(--ds-accent-strong); color: var(--ds-accent-strong); font-weight: 600; }
 .name-number-page { display: grid; gap: var(--ds-space-5); max-width: 980px; margin-inline: auto; }
 .name-number-tabs :deep(button) { flex: 1 0 100px; min-width: 100px; }
 .name-number-entry, .name-number-result { min-width: 0; }

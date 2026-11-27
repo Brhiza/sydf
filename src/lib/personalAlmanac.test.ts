@@ -1,50 +1,81 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { BaziChartResult } from 'mingyu-core/bazi';
-import { SIXTY_CYCLE } from 'mingyu-core/bazi';
-import type { AlmanacData } from 'mingyu-core/types';
-import { generateLocalAlmanac, type AlmanacProfile } from './almanac';
-import { getPersonalAlmanacChart, getPersonalAlmanacDayTheme, getPersonalAlmanacReading } from './personalAlmanac';
+import { EARTHLY_BRANCHES, HEAVENLY_STEMS } from 'mingyu-v2/calendar';
+import { generateLocalAlmanac, type AlmanacData, type AlmanacProfile } from './almanac';
+import {
+  getPersonalAlmanacChart,
+  getPersonalAlmanacDayTheme,
+  getPersonalAlmanacReading,
+  type PersonalAlmanacBaziChart,
+} from './personalAlmanac';
+
+const SIXTY_CYCLE = Array.from(
+  { length: 60 },
+  (_, i) => `${HEAVENLY_STEMS[i % 10]!}${EARTHLY_BRANCHES[i % 12]!}`,
+);
 
 const profile: AlmanacProfile = {
   id: 'first', label: '测试案例', name: '测试案例', gender: 'female',
   dateType: 'solar', isLeapMonth: false, date: '1990-01-02', time: '10:30',
-  timeBasis: 'trueSolar', locationName: '北京', latitude: '39.9042', longitude: '116.4074', timezone: '8',
+  timeBasis: 'trueSolar', locationName: '北京市 东城区', latitude: '39.9042', longitude: '116.4074', timezone: '8',
 };
+
 let result: AlmanacData;
-let chart: BaziChartResult;
-beforeAll(() => {
-  result = generateLocalAlmanac({ mode: 'personal', topic: 'custom', startDate: '2026-09-11', endDate: '2026-09-12', profiles: [profile] });
-  chart = getPersonalAlmanacChart(profile);
+let chart: PersonalAlmanacBaziChart;
+
+beforeAll(async () => {
+  result = await generateLocalAlmanac({ mode: 'personal', topic: 'custom', startDate: '2026-09-11', endDate: '2026-09-12', profiles: [profile] });
+  chart = await getPersonalAlmanacChart(profile);
 });
 
-function fixture(strength: BaziChartResult['analysis']['dayMasterStrength']['status'], ganzhi = '戊子') {
-  const adjustedChart = structuredClone(chart);
-  adjustedChart.dayMaster.gan = '癸';
-  adjustedChart.pillars.day = { gan: '癸', zhi: '亥', ganZhi: '癸亥' };
-  adjustedChart.analysis.dayMasterStrength.status = strength;
-  adjustedChart.analysis.mingGe.isSpecial = false;
-  adjustedChart.analysis.usefulGod.favorableWuxing = [];
-  adjustedChart.analysis.usefulGod.unfavorableWuxing = [];
-  const participant = { ...result.participants[0]!, dayMaster: '癸', pillars: { ...result.participants[0]!.pillars, day: '癸亥' } };
+function fixture(strength: string, ganzhi = '戊子') {
+  const adjustedChart: PersonalAlmanacBaziChart = {
+    ...structuredClone(chart),
+    pillars: {
+      ...structuredClone(chart.pillars),
+      day: { gan: '癸', zhi: '亥', ganZhi: '癸亥' },
+    },
+    strength: {
+      ...structuredClone(chart.strength),
+      status: strength,
+    },
+    usefulGod: {
+      favorable: [],
+      unfavorable: [],
+      favorableWuxing: [],
+      unfavorableWuxing: [],
+    },
+    isSpecialPattern: false,
+  };
+  const participant = {
+    ...structuredClone(result.participants[0]!),
+    dayMaster: '癸',
+    variants: [{ yearBranch: chart.pillars.year.zhi, dayBranch: '亥', intervals: [] }],
+  };
   const day = { ...result.days[0]!, ganzhi: { ...result.days[0]!.ganzhi, day: ganzhi } };
   return { day, participant, chart: adjustedChart };
 }
-function read(input: ReturnType<typeof fixture>) { return getPersonalAlmanacReading(input.day, input.participant, input.chart)!; }
+
+function read(input: ReturnType<typeof fixture>) {
+  return getPersonalAlmanacReading(input.day, input.participant, input.chart)!;
+}
 
 describe('个人历解析', () => {
   it('真实黄历和强弱分析采用相同的四柱及喜忌', () => {
     const participant = result.participants[0]!;
     const reading = getPersonalAlmanacReading(result.days[0]!, participant, chart)!;
-    expect(reading.strength).toBe(chart.analysis.dayMasterStrength.status);
-    expect(reading.favorable).toEqual(participant.usefulGods);
-    expect(reading.unfavorable).toEqual(participant.avoidGods);
+    expect(reading.strength).toBe(chart.strength.status);
+    expect(reading.favorable).toEqual(chart.usefulGod.favorableWuxing);
+    expect(reading.unfavorable).toEqual(chart.usefulGod.unfavorableWuxing);
     expect(reading.ruleBasis.length).toBeGreaterThan(0);
   });
 
-  it.each(['clock', 'trueSolar'] as const)('%s 时间口径在跨日附近保持一致', (timeBasis) => {
+  it.each(['clock', 'trueSolar'] as const)('%s 时间口径在跨日附近保持一致', async (timeBasis) => {
     const birth = { ...profile, timeBasis, time: '00:10', longitude: '87.6168' };
-    const calendar = generateLocalAlmanac({ mode: 'personal', topic: 'custom', startDate: '2026-09-11', endDate: '2026-09-11', profiles: [birth] });
-    expect(getPersonalAlmanacReading(calendar.days[0]!, calendar.participants[0]!, getPersonalAlmanacChart(birth))).toBeTruthy();
+    const [calendar, baziChart] = await Promise.all([
+      generateLocalAlmanac({ mode: 'personal', topic: 'custom', startDate: '2026-09-11', endDate: '2026-09-11', profiles: [birth] }),
+      getPersonalAlmanacChart(birth),
+    ]);
+    expect(getPersonalAlmanacReading(calendar.days[0]!, calendar.participants[0]!, baziChart)).toBeTruthy();
   });
 
   it('参考图中的癸水遇戊、己分别为正官和七杀，藏干也按日主计算', () => {
@@ -75,10 +106,10 @@ describe('个人历解析', () => {
 
   it('具体喜忌优先于身弱忌官杀等简单套用', () => {
     const input = fixture('身弱');
-    input.chart.analysis.usefulGod.favorableWuxing = ['土'];
+    input.chart.usefulGod.favorableWuxing = ['土'];
     expect(read(input).approach).toBe('advance');
     expect(read(input).impact).toContain('原局喜用五行');
-    input.chart.analysis.usefulGod.unfavorableWuxing = ['土'];
+    input.chart.usefulGod.unfavorableWuxing = ['土'];
     expect(read(input).approach).toBe('balanced');
     expect(read(input).impact).toContain('同时涉及原局喜忌');
   });
@@ -89,7 +120,7 @@ describe('个人历解析', () => {
 
   it('特殊格局在未命中喜忌时保留判断', () => {
     const input = fixture('身弱');
-    input.chart.analysis.mingGe.isSpecial = true;
+    input.chart.isSpecialPattern = true;
     expect(read(input).approach).toBe('balanced');
   });
 
@@ -100,23 +131,28 @@ describe('个人历解析', () => {
     expect(reading.impact).not.toContain('维持平衡');
   });
 
-  it('农历出生资料与已有黄历保持同盘', () => {
+  it('农历出生资料与已有黄历保持同盘', async () => {
     const birth = { ...profile, dateType: 'lunar' as const, date: '1990-01-02' };
-    const calendar = generateLocalAlmanac({ mode: 'personal', topic: 'custom', startDate: '2026-09-11', endDate: '2026-09-11', profiles: [birth] });
-    expect(getPersonalAlmanacReading(calendar.days[0]!, calendar.participants[0]!, getPersonalAlmanacChart(birth))).toBeTruthy();
+    const [calendar, baziChart] = await Promise.all([
+      generateLocalAlmanac({ mode: 'personal', topic: 'custom', startDate: '2026-09-11', endDate: '2026-09-11', profiles: [birth] }),
+      getPersonalAlmanacChart(birth),
+    ]);
+    expect(getPersonalAlmanacReading(calendar.days[0]!, calendar.participants[0]!, baziChart)).toBeTruthy();
   });
 
-  it('多人冲突依据只归属到对应的人，不混用另一人的出生信息', () => {
-    const input = fixture('身弱');
-    input.day.participantRelationFacts = [{
-      key: 'other', participantId: 'other', participantName: '他人', scope: '候选日', basis: '日支',
-      candidateValue: '子', participantValues: ['午'], relation: '冲', status: '限制', promptText: '', sources: [], limitation: '',
+  it('参与人地支冲突与变更校验一致', () => {
+    const input = fixture('身弱', '戊子');
+    input.participant.relationsByBranch = [{
+      candidateBranch: '子',
+      stability: '有条件',
+      outcomes: [{
+        yearBranch: input.chart.pillars.year.zhi,
+        dayBranch: '亥',
+        conflicts: [{ scope: 'day', targetBranch: '午', type: '冲' }],
+      }],
     }];
-    expect(read(input).conflict).toBe('');
-    input.day.participantRelationFacts[0]!.participantId = input.participant.id;
     expect(read(input).conflict).toContain('日支午与当日子相冲');
-    input.chart.pillars.hour.ganZhi = '甲子';
-    input.participant.pillars.hour = '乙丑';
+    input.chart.pillars.day = { gan: '甲', zhi: '子', ganZhi: '甲子' };
     expect(() => read(input)).toThrow('出生信息已变化');
   });
 
@@ -133,8 +169,8 @@ describe('个人历解析', () => {
 
   it('日干喜用与日支忌神分别解释，副线不改变日干主题或冒充新格局', () => {
     const input = fixture('身弱', '戊子');
-    input.chart.analysis.usefulGod.favorableWuxing = ['土'];
-    input.chart.analysis.usefulGod.unfavorableWuxing = ['水'];
+    input.chart.usefulGod.favorableWuxing = ['土'];
+    input.chart.usefulGod.unfavorableWuxing = ['水'];
     const reading = read(input);
     expect(reading.impact).toContain('日干土落在原局喜用');
     expect(reading.branchBalance).toContain('子中本气癸水落在忌神');
@@ -154,15 +190,15 @@ describe('个人历解析', () => {
   it('喜忌相同时，强弱仍提供不同的解释视角', () => {
     const strong = fixture('身强');
     const weak = fixture('身弱');
-    strong.chart.analysis.usefulGod.favorableWuxing = ['土'];
-    weak.chart.analysis.usefulGod.favorableWuxing = ['土'];
+    strong.chart.usefulGod.favorableWuxing = ['土'];
+    weak.chart.usefulGod.favorableWuxing = ['土'];
     expect(read(strong).impact).toContain('官杀的约束可用于收拢目标');
     expect(read(weak).impact).toContain('先争取资源与合理期限');
   });
 
   it.each([...('甲乙丙丁戊己庚辛壬癸')])('%s 日主的六十甲子均有完整解析，月历标记与详情一致', (master) => {
     const input = fixture('中和');
-    input.chart.dayMaster.gan = master;
+    input.chart.pillars.day = { gan: master, zhi: '亥', ganZhi: `${master}亥` };
     input.participant.dayMaster = master;
     for (const ganzhi of SIXTY_CYCLE) {
       input.day.ganzhi.day = ganzhi;
@@ -186,6 +222,7 @@ describe('个人历解析', () => {
     input.participant.dayMaster = '丁';
     expect(getPersonalAlmanacDayTheme(input.day, input.participant)?.relation).toBe('伤官');
     input.participant.dayMaster = '';
+    delete input.participant.baziUsefulGod;
     expect(getPersonalAlmanacDayTheme(input.day, input.participant)).toBeNull();
   });
 });

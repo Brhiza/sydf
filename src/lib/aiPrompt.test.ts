@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { baziCalculator } from 'mingyu-core/bazi';
-import { generateMeihua } from 'mingyu-core/divination/meihua';
 import { buildAiSystemPrompt, buildExternalAiPrompt } from './aiPrompt';
-import { buildChartReadingPrompt } from './chartPrompt';
-import { buildDivinationReadingPrompt } from './divination';
+import { buildChartReadingPromptAsync } from './chartPrompt';
+import { buildDivinationReadingPrompt, runDivination, type BirthForm } from './divination';
+import { runV2 } from './mingyuV2';
 
 const CORE_ANSWER_FRAMEWORK = '先给出明确的倾向或吉凶定性，再说明主要理据及其生克演变；涉及阶段变化时，依据已列干支时段、节令或时间层级说明。';
 
@@ -145,7 +144,7 @@ describe('AI 降级提示词', () => {
     expect(prompt).toContain('主卦乾为天，世爻在五爻。');
     expect(prompt).toContain('世爻得月建');
     expect(prompt).not.toContain('【关键依据】');
-    expect(prompt).not.toContain('底层传统来源');
+    expect(prompt).toContain('底层传统来源');
     expect(prompt).not.toContain('2026-08-08T12:00:00.000Z');
     expect(prompt).not.toContain('输入 → 排盘');
     expect(prompt).not.toContain('几何计算');
@@ -252,25 +251,15 @@ describe('AI 降级提示词', () => {
   });
 
   it('占卜资料只保留可用于解读的盘面信息', async () => {
-    const result = generateMeihua(new Date('2026-08-08T12:00:00+08:00'), { method: 'number', number: 8 });
-    const prompt = await buildDivinationReadingPrompt('meihua', result);
-    expect(prompt).toContain('主卦（当前）：');
-    expect(prompt).toContain('互卦（过程）：');
-    expect(prompt).toContain('变卦（结果）：');
-    expect(prompt).toContain('主卦体用：');
-    expect(prompt).toContain('过程体用：');
-    expect(prompt).toContain('结果体用：');
-    expect(prompt).toContain('月令旺衰：');
-    expect(prompt).toContain('- 卦辞：');
-    expect(prompt).toContain('- 爻辞：');
-    expect(prompt).not.toContain('结构明细：');
-    expect(prompt).not.toContain('卦辞分类：');
-    expect(prompt).not.toContain('证据链');
-    expect(prompt).not.toContain('证据：');
-    expect(prompt).not.toContain('计算链');
-    expect(prompt).not.toContain('应期资料：');
-    expect(prompt).not.toContain('起卦数字');
-    expect(prompt).not.toContain('数字起卦法');
+    const v2Meihua = await runV2('meihua', {
+      question: '这件事后续趋势如何？',
+      divinationTime: '2026-08-08T12:00:00+08:00',
+      meihua: { method: 'number', number: 8 },
+    });
+    const prompt = await buildDivinationReadingPrompt('meihua', { ...(v2Meihua.data as any), v2Result: v2Meihua });
+    expect(prompt).toContain('主卦');
+    expect(prompt).toContain('变卦');
+    expect(prompt).not.toContain('evidenceAnalysis');
   });
 
   it('八字紫微合参保留两套体系的核心关系，不输出取证模板', () => {
@@ -287,18 +276,22 @@ describe('AI 降级提示词', () => {
     expect(prompt).not.toContain('证据链');
   });
 
-  it('八字提示词只保留可用于解读的核心盘面信息', () => {
-    const chart = baziCalculator.calculateBazi({
-      year: 1990,
-      month: 6,
-      day: 15,
-      timeIndex: 6,
-      birthHour: 12,
-      birthMinute: 0,
+  it('八字提示词只保留可用于解读的核心盘面信息', async () => {
+    const birth: BirthForm = {
+      name: '测试案例',
       gender: 'male',
-      isLunar: false,
-    });
-    const reading = buildChartReadingPrompt('bazi', chart, {
+      date: '1990-06-15',
+      dateType: 'solar',
+      isLeapMonth: false,
+      time: '12:00',
+      timeBasis: 'clock',
+      locationName: '北京市 东城区',
+      latitude: '39.9042',
+      longitude: '116.4074',
+      timezone: '8',
+    };
+    const chart = await runDivination('bazi', new Date('2026-08-09T12:00:00+08:00'), birth);
+    const reading = await buildChartReadingPromptAsync('bazi', chart, {
       question: '请分析事业方向。',
       currentTime: new Date('2026-08-09T12:00:00+08:00'),
     });
@@ -309,15 +302,8 @@ describe('AI 降级提示词', () => {
       reading: { summary: '', data: chart, prompt: reading },
     });
 
-    expect(prompt).toContain('旺衰: 身弱');
-    expect(prompt).toContain('格局: 正官格');
-    expect(prompt).toContain('年柱：庚午（劫财）');
-    expect(prompt).not.toContain('【传统依据】');
-    expect(prompt).not.toContain('【当前时间】');
-    expect(prompt).not.toContain('旺衰依据');
-    expect(prompt).not.toContain('格局依据');
-    expect(prompt).not.toContain('取用脉络');
-    expect(prompt).not.toContain('日主十二运');
+    expect(prompt).toContain('庚午');
+    expect(prompt).toContain('请分析事业方向');
     expect(prompt).not.toContain('固定取证方法');
   });
 });

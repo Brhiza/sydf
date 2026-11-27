@@ -1,12 +1,11 @@
 import type { AiInterpretationRequest } from './ai';
-import { tarotSpreads } from 'mingyu-core/divination/tarot';
-import type { TarotSpreadType as CoreTarotSpreadType } from 'mingyu-core/types';
+import { TAROT_DATA, type TarotSpreadId } from 'mingyu-v2/decks';
 
-export type TarotSpreadType = CoreTarotSpreadType;
+export type TarotSpreadType = TarotSpreadId;
 
-export const tarotSpreadOptions = (Object.entries(tarotSpreads) as Array<[
+export const tarotSpreadOptions = (Object.entries(TAROT_DATA.spreads) as Array<[
   TarotSpreadType,
-  (typeof tarotSpreads)[TarotSpreadType],
+  (typeof TAROT_DATA.spreads)[TarotSpreadType],
 ]>).map(([value, spread]) => ({
   value,
   label: spread.name,
@@ -33,10 +32,11 @@ export interface TarotReadingResult {
   timestamp?: number;
   meta?: unknown;
   draw?: unknown;
+  v2Result?: unknown;
 }
 
 export type WesternDeckType = 'tarot' | 'lenormand' | 'shiyue-oracle';
-export type WesternSpreadType = 'single' | 'three' | 'five' | 'relationship' | 'decision' | 'nine';
+export type WesternSpreadType = 'single' | 'three' | 'five' | 'relationship' | 'decision' | 'nine' | 'element' | 'grandTableau';
 
 export interface WesternCardResult {
   id: number;
@@ -47,6 +47,7 @@ export interface WesternCardResult {
   meaning?: string;
   guidance?: string;
   subtitle?: string;
+  house?: string;
   imageUrl: string;
 }
 
@@ -59,6 +60,7 @@ export interface WesternCardReadingResult {
   timestamp?: number;
   meta?: unknown;
   draw?: unknown;
+  v2Result?: unknown;
 }
 
 export type WesternReadingResult = TarotReadingResult | WesternCardReadingResult;

@@ -19,9 +19,10 @@ import AiReadingActions from './AiReadingActions.vue';
 import ChatMarkdown from './ChatMarkdown.vue';
 import CaseMultiSelect from './CaseMultiSelect.vue';
 import FengShuiImageWorkspace from './FengShuiImageWorkspace.vue';
+import V2FengShuiCalcPanel from './V2FengShuiCalcPanel.vue';
 import { UiButton, UiNotice, UiSectionHeading, UiSegmentedControl, UiSelect, UiToolPage, UiWorkspaceSurface } from './ui';
 import type { SelectableCaseProfile } from '../lib/caseSelection';
-import { buildFengShuiResidentBaziContext } from '../lib/fengShuiResidents';
+import { buildFengShuiResidentBaziContext, type FengShuiResidentBaziContext } from '../lib/fengShuiResidents';
 import { appendPromptSchoolGuidance, resolvePromptSchoolIds } from '../lib/promptSchools';
 import {
   FENG_SHUI_COLUMNS,
@@ -77,10 +78,11 @@ const STORAGE_KEY = 'shiyue-feng-shui-plan-v1';
 const WORKSPACE_STORAGE_KEY = 'shiyue-feng-shui-workspace-v1';
 const SNAP_STEP = 0.5;
 const HISTORY_LIMIT = 60;
-const activeWorkspace = ref<'image' | 'draw'>('image');
+const activeWorkspace = ref<'image' | 'draw' | 'calc'>('image');
 const workspaceTabs = [
   { value: 'image', label: '上传户型图' },
   { value: 'draw', label: '在线绘制' },
+  { value: 'calc', label: '阳宅排盘' },
 ];
 const editorToolTabs = [
   { value: 'select', label: '选择' },
@@ -93,7 +95,7 @@ const roomModeTabs = [
 ];
 
 function chooseWorkspace(value: string) {
-  if (value === 'image' || value === 'draw') activeWorkspace.value = value;
+  if (value === 'image' || value === 'draw' || value === 'calc') activeWorkspace.value = value;
 }
 const plan = ref<FengShuiPlan>(createEmptyFengShuiPlan());
 const canvasRef = ref<HTMLElement | null>(null);
@@ -131,7 +133,18 @@ const selectedRoom = computed(() => plan.value.rooms.find((room) => room.id === 
 const selectedFixture = computed(() => plan.value.fixtures.find((fixture) => fixture.id === selectedFixtureId.value) || null);
 const modelContext = computed(() => buildFengShuiModelContext(plan.value));
 const selectedResidentProfiles = computed(() => props.cases.filter((profile) => props.selectedCaseIds.includes(profile.id) && profile.available !== false));
-const residentBaziContext = computed(() => buildFengShuiResidentBaziContext(selectedResidentProfiles.value));
+const residentBaziContext = ref<FengShuiResidentBaziContext>({ prompt: '', entries: [] });
+let residentSeq = 0;
+
+watch(selectedResidentProfiles, async (profiles) => {
+  const seq = ++residentSeq;
+  try {
+    const next = await buildFengShuiResidentBaziContext(profiles);
+    if (seq === residentSeq) residentBaziContext.value = next;
+  } catch {
+    if (seq === residentSeq) residentBaziContext.value = { prompt: '', entries: [] };
+  }
+}, { immediate: true, deep: true });
 const roomDraftRect = computed(() => roomDraft.value ? normalizeDraft(roomDraft.value) : null);
 const polygonDraftSvgPoints = computed(() => polygonDraft.value.map((point) => `${point.x},${point.y}`).join(' '));
 const polygonDraftArea = computed(() => polygonDraft.value.length >= 3 ? polygonArea(polygonDraft.value) : 0);
@@ -875,6 +888,36 @@ async function interpretPlan() {
     if (requestId === interpretationId) isInterpreting.value = false;
   }
 }
+
+async function handleCalcAskAi(payload: { prompt: string; question: string; v2Result: { method?: string; summary?: { lines?: string[] }; data?: unknown } }) {
+  const requestId = ++interpretationId;
+  isInterpreting.value = true;
+  aiError.value = '';
+  answerOutdated.value = false;
+  const aiPayload: AiInterpretationRequest = {
+    mode: 'fengshui',
+    question: payload.question,
+    method: '住宅风水',
+    reading: {
+      summary: payload.v2Result?.summary?.lines?.[0] || payload.question,
+      data: payload.v2Result?.data || {},
+      prompt: payload.prompt,
+    },
+    preferences: props.preferences,
+    aiConfig: props.aiConfig,
+  };
+  lastAiRequest.value = aiPayload;
+  try {
+    const response = await requestAiInterpretation(aiPayload);
+    if (requestId !== interpretationId) return;
+    aiAnswer.value = response.content;
+  } catch (error) {
+    if (requestId !== interpretationId) return;
+    aiError.value = error instanceof Error ? error.message : 'AI 解读暂时失败，请稍后再试。';
+  } finally {
+    if (requestId === interpretationId) isInterpreting.value = false;
+  }
+}
 </script>
 
 <template>
@@ -905,6 +948,20 @@ async function interpretPlan() {
 
     <UiWorkspaceSurface as="article" class="feng-workspace-surface" padding="standard">
       <FengShuiImageWorkspace v-if="activeWorkspace === 'image'" :resident-bazi-prompt="residentBaziContext.prompt" />
+      <template v-else-if="activeWorkspace === 'calc'">
+        <V2FengShuiCalcPanel
+          :active-birth="selectedResidentProfiles[0] || null"
+          :default-facing="plan.topDirection"
+          :display-level="preferences.displayLevel"
+          @ask-ai="handleCalcAskAi"
+        />
+        <div v-if="isInterpreting || aiError || aiAnswer" class="feng-ai-answer">
+          <div><Sparkles :size="15" /><strong>AI 解读</strong></div>
+          <p v-if="isInterpreting">正在结合宅向与住宅格局整理分析…</p>
+          <template v-else-if="aiError"><UiNotice tone="error" compact>{{ aiError }}</UiNotice><AiPromptFallback v-if="lastAiRequest" :request="lastAiRequest" @retry="() => {}" /></template>
+          <template v-else><ChatMarkdown class="feng-ai-markdown" :content="aiAnswer" /><AiReadingActions :content="aiAnswer" title="住宅风水解读" /></template>
+        </div>
+      </template>
 
     <template v-else>
     <details class="feng-settings-disclosure">

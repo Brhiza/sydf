@@ -40,30 +40,24 @@ import {
 import type {
   AlmanacData,
   AlmanacDayCandidate,
-  AstrolabeAspect,
-  AstrolabeData,
-  AstrolabePoint,
-  JinkoujueData,
-  LiurenData,
-  LiuyaoData,
-  MeihuaData,
-  QimenData,
-  SsgwData,
-  TaiyiResult,
-  XiaoliurenData,
-} from 'mingyu-core/types';
-import type { BaziChartResult, FortuneSelectionContext, FortuneTriggerLayer } from 'mingyu-core/bazi';
-import type { WuyunLiuqiResult } from 'mingyu-core/wuyun-liuqi';
-import type { HuangjiJingshiResult } from 'mingyu-core/huangji-jingshi';
-import { getBirthDateValidationMessage } from 'mingyu-core/calendar';
-import type {
-  BirthPlaceCascadePath,
-  BirthPlaceCityOption,
-  BirthPlaceDistrictOption,
-  BirthPlaceProvinceOption,
-  ResolvedBirthPlace,
-} from 'mingyu-core/location';
-import type { AstrolabeScopeContext } from 'mingyu-core/divination/astrolabe-scope';
+} from './lib/almanac';
+import type { PromptSchoolMethod } from './lib/promptSchools';
+import {
+  OVERSEAS_REGIONS,
+  findBirthPlaceByDisplayName,
+  findBirthPlaceByRegionId,
+  getBirthDateValidationMessage,
+  getBirthPlaceCityOptions,
+  getBirthPlaceDistrictOptions,
+  getBirthPlaceProvinceOptions,
+  resolveBirthPlaceApproximateLatitude,
+  searchBirthPlaces,
+  type BirthPlaceCascadePath,
+  type BirthPlaceCityOption,
+  type BirthPlaceDistrictOption,
+  type BirthPlaceProvinceOption,
+  type ResolvedBirthPlace,
+} from './lib/v2Location';
 import {
   buildDivinationReadingPrompt,
   formatReadingSummary,
@@ -82,6 +76,21 @@ import {
   type QizhengChartData,
   type ZiweiChartData,
 } from './lib/divination';
+
+type AstrolabePoint = ReadingResult;
+type AstrolabeAspect = ReadingResult;
+type AstrolabeData = ReadingResult;
+type BaziChartResult = ReadingResult;
+type JinkoujueData = ReadingResult;
+type LiurenData = ReadingResult;
+type LiuyaoData = ReadingResult;
+type MeihuaData = ReadingResult;
+type QimenData = ReadingResult;
+type SsgwData = ReadingResult;
+type TaiyiResult = ReadingResult;
+type XiaoliurenData = ReadingResult;
+type WuyunLiuqiResult = ReadingResult;
+type HuangjiJingshiResult = ReadingResult;
 import {
   requestAiModels,
   requestAiInterpretation,
@@ -120,7 +129,7 @@ import {
   resolvePromptSchoolIds,
   type PromptSchoolChoice,
 } from './lib/promptSchools';
-import type { PromptSchoolMethod } from 'mingyu-core/prompt';
+
 import { buildUpdateReloadUrl } from './lib/appUpdate';
 import {
   probeDownloadRoutes,
@@ -258,6 +267,10 @@ const XiaoliurenView = defineAsyncComponent(() => import('./components/Xiaoliure
 const OracleView = defineAsyncComponent(() => import('./components/OracleView.vue'));
 const WesternDivinationView = defineAsyncComponent(() => import('./components/WesternDivinationView.vue'));
 const InstantChartDetail = defineAsyncComponent(() => import('./components/InstantChartDetail.vue'));
+const V2ChartWorkbench = defineAsyncComponent(() => import('./components/V2ChartWorkbench.vue'));
+const V2RulesSettings = defineAsyncComponent(() => import('./components/V2RulesSettings.vue'));
+const V2CalendarAstroView = defineAsyncComponent(() => import('./components/V2CalendarAstroView.vue'));
+const V2BaziReverseView = defineAsyncComponent(() => import('./components/V2BaziReverseView.vue'));
 
 const themeAssetDownload = reactive<{ active: boolean; label: string; progress: ThemeAssetProgress | null }>({ active: false, label: '', progress: null });
 const themeAssetDownloadPercent = computed(() => themeAssetDownload.progress?.totalBytes
@@ -324,60 +337,12 @@ const TarotSpreadBoard = defineAsyncComponent(() => import('./components/TarotSp
 const WesternCardBoard = defineAsyncComponent(() => import('./components/WesternCardBoard.vue'));
 const LegacyHistoryDetail = defineAsyncComponent(() => import('./components/LegacyHistoryDetail.vue'));
 
-type BaziRuntime = typeof import('mingyu-core/bazi') & typeof import('mingyu-core/ganzhi');
-type LocationRuntime = typeof import('mingyu-core/location');
 type AlmanacRuntime = typeof import('./lib/almanac') & typeof import('./lib/modernAlmanac') & typeof import('./lib/personalAlmanac');
 
-let baziRuntime: BaziRuntime | null = null;
-let baziRuntimePromise: Promise<BaziRuntime> | null = null;
-let locationRuntime: LocationRuntime | null = null;
-let locationRuntimePromise: Promise<LocationRuntime> | null = null;
 let almanacRuntime: AlmanacRuntime | null = null;
 let almanacRuntimePromise: Promise<AlmanacRuntime> | null = null;
 let almanacTopicGroups: typeof import('./lib/almanac')['almanacTopicGroups'] = [];
 let almanacTopicOptions: typeof import('./lib/almanac')['almanacTopicOptions'] = [];
-
-function ensureBaziRuntime() {
-  if (baziRuntime) return Promise.resolve(baziRuntime);
-  if (!baziRuntimePromise) {
-    baziRuntimePromise = Promise.all([
-      import('mingyu-core/bazi'),
-      import('mingyu-core/ganzhi'),
-    ]).then(([bazi, ganzhi]) => {
-      baziRuntime = { ...bazi, ...ganzhi } as BaziRuntime;
-      return baziRuntime;
-    }).catch((error) => {
-      baziRuntimePromise = null;
-      throw error;
-    });
-  }
-  return baziRuntimePromise;
-}
-
-function requireBaziRuntime() {
-  if (!baziRuntime) throw new Error('八字功能仍在加载，请稍后重试。');
-  return baziRuntime;
-}
-
-function ensureLocationRuntime() {
-  if (locationRuntime) return Promise.resolve(locationRuntime);
-  if (!locationRuntimePromise) {
-    locationRuntimePromise = import('mingyu-core/location').then((module) => {
-      locationRuntime = module;
-      provinceOptions.value = module.getBirthPlaceProvinceOptions();
-      return module;
-    }).catch((error) => {
-      locationRuntimePromise = null;
-      throw error;
-    });
-  }
-  return locationRuntimePromise;
-}
-
-function requireLocationRuntime() {
-  if (!locationRuntime) throw new Error('地区数据仍在加载，请稍后重试。');
-  return locationRuntime;
-}
 
 function ensureAlmanacRuntime() {
   if (almanacRuntime) return Promise.resolve(almanacRuntime);
@@ -450,10 +415,14 @@ function getModernAlmanacHours(...args: Parameters<AlmanacRuntime['getModernAlma
 
 
 function isAlmanacProfileComplete(profile?: BirthForm | null) {
-  if (!profile || !/^\d{4}-\d{2}-\d{2}$/.test(profile.date) || !/^\d{2}:\d{2}$/.test(profile.time)) return false;
+  if (!profile || !/^\d{4}-\d{2}-\d{2}$/.test(profile.date)) return false;
   const [year, month, day] = profile.date.split('-').map(Number);
-  const [hour, minute] = profile.time.split(':').map(Number);
-  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return false;
+  const clockKind = profile.clockKind ?? 'exact';
+  if (clockKind === 'exact') {
+    if (!/^\d{2}:\d{2}$/.test(profile.time)) return false;
+    const [hour, minute] = profile.time.split(':').map(Number);
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return false;
+  }
   return !getBirthDateValidationMessage({
     year,
     month,
@@ -461,58 +430,6 @@ function isAlmanacProfileComplete(profile?: BirthForm | null) {
     dateType: profile.dateType,
     isLeapMonth: profile.dateType === 'lunar' && profile.isLeapMonth,
   });
-}
-
-function buildFortuneSelectionContext(...args: Parameters<BaziRuntime['buildFortuneSelectionContext']>) {
-  return requireBaziRuntime().buildFortuneSelectionContext(...args);
-}
-
-function analyzeFortuneTriggers(...args: Parameters<BaziRuntime['analyzeFortuneTriggers']>) {
-  return requireBaziRuntime().analyzeFortuneTriggers(...args);
-}
-
-function getLifeStage(...args: Parameters<BaziRuntime['getLifeStage']>) {
-  return requireBaziRuntime().getLifeStage(...args);
-}
-
-function getLuckCycleForDate(...args: Parameters<BaziRuntime['getLuckCycleForDate']>) {
-  return requireBaziRuntime().getLuckCycleForDate(...args);
-}
-
-function getTenGod(...args: Parameters<BaziRuntime['getTenGod']>) {
-  return requireBaziRuntime().getTenGod(...args);
-}
-
-function getNayin(...args: Parameters<BaziRuntime['getNayin']>) {
-  return requireBaziRuntime().getNayin(...args);
-}
-
-function getNayinWuxing(...args: Parameters<BaziRuntime['getNayinWuxing']>) {
-  return requireBaziRuntime().getNayinWuxing(...args);
-}
-
-function getBirthPlaceCityOptions(...args: Parameters<LocationRuntime['getBirthPlaceCityOptions']>) {
-  return requireLocationRuntime().getBirthPlaceCityOptions(...args);
-}
-
-function getBirthPlaceDistrictOptions(...args: Parameters<LocationRuntime['getBirthPlaceDistrictOptions']>) {
-  return requireLocationRuntime().getBirthPlaceDistrictOptions(...args);
-}
-
-function findBirthPlaceByRegionId(...args: Parameters<LocationRuntime['findBirthPlaceByRegionId']>) {
-  return requireLocationRuntime().findBirthPlaceByRegionId(...args);
-}
-
-function findBirthPlaceByDisplayName(...args: Parameters<LocationRuntime['findBirthPlaceByDisplayName']>) {
-  return requireLocationRuntime().findBirthPlaceByDisplayName(...args);
-}
-
-function searchBirthPlaces(...args: Parameters<LocationRuntime['searchBirthPlaces']>) {
-  return requireLocationRuntime().searchBirthPlaces(...args);
-}
-
-function resolveBirthPlaceApproximateLatitude(...args: Parameters<LocationRuntime['resolveBirthPlaceApproximateLatitude']>) {
-  return requireLocationRuntime().resolveBirthPlaceApproximateLatitude(...args);
 }
 
 type AppView = AppRouteView;
@@ -679,26 +596,10 @@ interface CachedChart {
   result: ReadingResult;
 }
 
-type AstrolabeChartData = AstrolabeData & {
-  fortuneScope?: AstrolabeScopeContext;
-  /** 兼容旧缓存。 */
-  annualScope?: AstrolabeScopeContext;
-};
-
-interface AstroOverviewItem {
-  key: string;
-  label: string;
-  meaning: string;
-  symbol: string;
-  point: AstrolabePoint;
-}
-
-type ZiweiScope = 'origin' | 'decadal' | 'yearly';
-
 const CHART_CACHE_STORAGE_KEY = 'shiyue-chart-cache-v1';
 const CHART_CACHE_LIMIT = 12;
 
-const provinceOptions = ref<readonly BirthPlaceProvinceOption[]>([]);
+const provinceOptions = ref<readonly BirthPlaceProvinceOption[]>(getBirthPlaceProvinceOptions());
 const legacyRegionIds: Record<string, string> = {
   beijing: '110101',
   shanghai: '310101',
@@ -721,24 +622,8 @@ const homeChartOptions: Array<{ kind: HomeChartKind; label: string; icon: string
   ...chartOptions,
   { kind: 'bazi-ziwei', label: '八字紫微合参', icon: '合', description: '结合两种命盘交叉查看' },
 ];
-const ziweiScopeOptions: Array<{ value: ZiweiScope; label: string }> = [
-  { value: 'origin', label: '本命' },
-  { value: 'decadal', label: '大限' },
-  { value: 'yearly', label: '流年' },
-];
 
-const zodiacSigns = ['白羊座', '金牛座', '双子座', '巨蟹座', '狮子座', '处女座', '天秤座', '天蝎座', '射手座', '摩羯座', '水瓶座', '双鱼座'];
-const earthlyBranches = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
 const currentFortuneYear = new Date().getFullYear();
-const zodiacSymbols = ['♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓'];
-const astroPlanetSymbols: Record<string, string> = {
-  Sun: '☉', Moon: '☽', Mercury: '☿', Venus: '♀', Mars: '♂', Jupiter: '♃', Saturn: '♄', Uranus: '♅', Neptune: '♆', Pluto: '♇', Chiron: '⚷',
-  NorthNode: '☊', SouthNode: '☋', 北交点: '☊', 南交点: '☋', 太阳: '☉', 月亮: '☽', 水星: '☿', 金星: '♀', 火星: '♂', 木星: '♃', 土星: '♄', 天王星: '♅', 海王星: '♆', 冥王星: '♇', 凯龙星: '⚷',
-};
-const astroAspectColors: Record<string, string> = { 合相: '#9675b7', 六合: '#6f9b9a', 刑相: '#b8839c', 拱相: '#718ab1', 冲相: '#aa788e' };
-const astroMajorBodyAliases: Record<string, string[]> = {
-  Sun: ['Sun', '太阳'], Moon: ['Moon', '月亮'], Mercury: ['Mercury', '水星'], Venus: ['Venus', '金星'], Mars: ['Mars', '火星'], Jupiter: ['Jupiter', '木星'], Saturn: ['Saturn', '土星'], Uranus: ['Uranus', '天王星'], Neptune: ['Neptune', '海王星'], Pluto: ['Pluto', '冥王星'], Chiron: ['Chiron', '凯龙星'], NorthNode: ['NorthNode', 'North Node', '北交点'], SouthNode: ['SouthNode', 'South Node', '南交点'],
-};
 
 const beginnerDivinationKinds: DivinationKind[] = ['qimen', 'liuren', 'taiyi', 'liuyao', 'meihua'];
 const masterDivinationKinds: DivinationKind[] = ['qimen', 'liuren', 'taiyi', 'wuyun-liuqi', 'huangji-jingshi', 'liuyao', 'meihua', 'jinkoujue'];
@@ -918,13 +803,9 @@ const baziFortuneColumnVisibility = reactive<Record<BaziFortuneColumnKey, boolea
   liuyue: true,
   liushi: true,
 });
-const showBaziColumnSettings = ref(false);
-const baziColumnSettingsRef = ref<HTMLElement | null>(null);
 const topbarAiPickerRef = ref<HTMLElement | null>(null);
 const topbarCasePickerRef = ref<HTMLElement | null>(null);
 const toolPickerRef = ref<HTMLElement | null>(null);
-const selectedZiweiScope = ref<ZiweiScope>('origin');
-const selectedZiweiPalaceIndex = ref(0);
 const dailyFortune = ref<DailyFortuneResult | null>(null);
 const agentBaziFortune = ref<BaziFortuneRequest | null>(null);
 const agentZiweiFortune = ref<AgentZiweiFortune | null>(null);
@@ -980,8 +861,8 @@ const fortuneCalendarParts = computed(() => {
     year,
     month,
     day,
-    lunar: dailyFortune.value?.lunarDate.replace(/^\d{4}年/, '') || '—',
-    periodRange: dailyFortune.value?.calendarRangeLabel.replace(/\s\d{2}:\d{2}/g, '') || '—',
+    lunar: String((dailyFortune.value?.v2Result?.data as any)?.calendar?.lunarDate || dailyFortune.value?.jieqi || '—').replace(/^\d{4}年/, ''),
+    periodRange: dailyFortune.value?.windowTitle || dailyFortune.value?.dateKey || '—',
     heroValue: period === 'today' ? day : period === 'month' ? month : year,
     heroLabel: period === 'today' ? `${year}年${month}月` : period === 'month' ? `${year}年` : '公历',
     events: period === 'today' && dateKey
@@ -1288,7 +1169,6 @@ const primaryNavItems = [
   { key: 'tarot' as const, label: '西方占卜', icon: Sparkles },
   { key: 'name-number' as const, label: '姓名与数字', icon: BookOpen },
   { key: 'zhuge' as const, label: '诸葛神数', icon: ScrollText },
-  { key: 'kongming' as const, label: '孔明神卦', icon: Coins },
 ];
 const secondaryNavItems = [
   { key: 'cases' as const, label: '案例', icon: BookOpen },
@@ -1297,49 +1177,13 @@ const secondaryNavItems = [
 const navItems = [...primaryNavItems, ...secondaryNavItems];
 const fortuneEntryLabel = computed(() => {
   const result = activeView.value === 'fortune' ? dailyFortune.value : homeFortunePreview.value;
-  return result?.personalized ? '个人日运' : '今日运势';
+  return result?.mode === 'personalized' ? '个人日运' : '今日运势';
 });
 const activePageTitle = computed(() => activeView.value === 'fortune'
   ? fortuneEntryLabel.value
-  : navItems.find((item) => item.key === activeView.value)?.label || '');
-const pillarItems: Array<{ key: keyof BaziChartResult['pillars']; label: string }> = [
-  { key: 'year', label: '年柱' },
-  { key: 'month', label: '月柱' },
-  { key: 'day', label: '日柱' },
-  { key: 'hour', label: '时柱' },
-];
-const baziStemElements: Record<string, string> = {
-  甲: 'wood', 乙: 'wood',
-  丙: 'fire', 丁: 'fire',
-  戊: 'earth', 己: 'earth',
-  庚: 'metal', 辛: 'metal',
-  壬: 'water', 癸: 'water',
-};
-const baziBranchElements: Record<string, string> = {
-  寅: 'wood', 卯: 'wood',
-  巳: 'fire', 午: 'fire',
-  辰: 'earth', 戌: 'earth', 丑: 'earth', 未: 'earth',
-  申: 'metal', 酉: 'metal',
-  亥: 'water', 子: 'water',
-};
-const baziWuxingElements: Record<string, string> = {
-  木: 'wood', 火: 'fire', 土: 'earth', 金: 'metal', 水: 'water',
-};
-const baziHeavenlyStems = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
-const baziEarthlyBranches = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
-// 底层保留完整计算结果，排盘和岁运统一按常用名单筛选；展示时保留神煞全称。
-let baziShenShaCalculator: InstanceType<BaziRuntime['ShenShaCalculator']> | null = null;
-
-function getBaziShenShaCalculator() {
-  if (!baziShenShaCalculator) baziShenShaCalculator = new (requireBaziRuntime().ShenShaCalculator)({ scope: 'all' });
-  return baziShenShaCalculator;
-}
-const commonBaziShensha = [
-  '天乙贵人', '天德贵人', '月德贵人', '太极贵人', '文昌贵人', '国印贵人', '福星贵人',
-  '天官贵人', '天印贵人', '天福贵人', '天厨贵人', '文星贵', '德秀贵人', '金舆', '词馆', '学馆',
-  '驿马', '桃花', '咸池', '红艳', '华盖', '将星', '禄神', '羊刃', '红鸾', '天喜',
-  '孤辰', '寡宿', '孤虚', '劫煞', '亡神', '灾煞', '血刃', '血光', '飞刃', '元辰', '勾绞', '童子',
-];
+  : activeView.value === 'kongming'
+    ? '诸葛神数'
+    : navItems.find((item) => item.key === activeView.value)?.label || '');
 const selectedMeta = computed(() => kindMeta[selectedKind.value]);
 const activeCase = computed(() => cases.value.find((item) => item.id === selectedCaseId.value) || null);
 const currentCase = computed(() => activeCase.value || draftCase.value);
@@ -1431,8 +1275,8 @@ const filteredInspirationGroups = computed(() => {
 const readingModalRows = computed<ReadingDetailRow[]>(() => {
   const message = selectedReadingMessage.value;
   if (!message) return [];
-  const result = message.reading;
-  if (isMeihua(result)) {
+  const result: any = message.reading;
+  if (message.method === 'meihua' && 'mainHexagram' in result) {
     return [
       { label: '主卦', value: `${result.mainHexagram.name} · ${result.mainHexagram.upper}${result.mainHexagram.lower}` },
       { label: '互卦', value: result.interHexagram?.name || result.interName || '—' },
@@ -1442,14 +1286,14 @@ const readingModalRows = computed<ReadingDetailRow[]>(() => {
       { label: '卦辞', value: result.mainHexagram.description },
     ];
   }
-  if (isLiuyao(result)) {
+  if (message.method === 'liuyao' && 'yaoArray' in result) {
     return [
       { label: '本卦', value: result.originalName },
       { label: '变卦', value: result.changedName || '无变卦' },
       { label: '卦宫', value: `${result.palace.name} · ${result.palace.wuxing}` },
       { label: '世应', value: result.worldAndResponse.join(' · ') || '—' },
-      { label: '动爻', value: result.yaosDetail.filter((item) => item.isChanging).map((item) => `${item.position}爻`).join('、') || '静卦' },
-      { label: '六神', value: result.sixGods.join(' · ') },
+      { label: '动爻', value: (result.yaosDetail || []).filter((item: any) => item.isChanging).map((item: any) => `${item.position}爻`).join('、') || '静卦' },
+      { label: '六神', value: (result.sixGods || []).join(' · ') },
       { label: '卦意', value: result.specialAdvice || '世应、六亲与动爻已纳入本次排盘。' },
     ];
   }
@@ -1461,80 +1305,95 @@ const readingModalRows = computed<ReadingDetailRow[]>(() => {
       ...(result.story ? [{ label: '典故', value: result.story }] : []),
     ];
   }
-  if (isQimen(result)) {
+  if (message.method === 'qimen' && 'jiuGongGe' in result) {
     return [
       { label: '局式', value: `${result.isYangDun ? '阳遁' : '阴遁'} ${result.juShu}局 · ${result.scope === 'day' ? '日家' : result.scope === 'month' ? '月家' : result.scope === 'year' ? '年家' : '时家'}` },
       { label: '值符／值使', value: `${result.zhiFu} ／ ${result.zhiShi}` },
       { label: '四柱', value: `${result.ganzhi.year} ${result.ganzhi.month} ${result.ganzhi.day} ${result.ganzhi.hour}` },
-      { label: '九宫', value: result.jiuGongGe.map((palace) => `${palace.name}${palace.renPan.door}·${palace.tianPan.star}`).join('　') },
+      { label: '九宫', value: result.jiuGongGe.map((palace: any) => `${palace.name}${palace.renPan.door}·${palace.tianPan.star}`).join('　') },
       { label: '格局', value: result.patternTags?.join(' · ') || '以九宫、八门、九星合参' },
     ];
   }
-  if (isJinkoujue(result)) {
+  if (message.method === 'jinkoujue' && 'positions' in result && 'mainLine' in result) {
     return [
       { label: '起课', value: `${result.methodLabel} · ${result.dayNight}` },
       { label: '主线', value: result.mainLine },
-      { label: '四位', value: [result.positions.diFen, result.positions.jiangShen, result.positions.guiShen, result.positions.renYuan].map((item) => `${item.name}：${item.god || item.stem || item.branch}`).join(' · ') },
+      { label: '四位', value: [result.positions.diFen, result.positions.jiangShen, result.positions.guiShen, result.positions.renYuan].map((item: any) => `${item.name}：${item.god || item.stem || item.branch}`).join(' · ') },
       { label: '课断', value: result.summary },
     ];
   }
-  if (isLiuren(result)) {
+  if (message.method === 'liuren' && 'threeTransmissions' in result) {
     return [
       { label: '课式', value: result.transmissionRule || '四课三传' },
-      { label: '三传', value: result.threeTransmissions.map((item) => `${item.stage}：${item.branch}·${item.god}`).join('　') },
+      { label: '三传', value: result.threeTransmissions.map((item: any) => `${item.stage}：${item.branch}·${item.god}`).join('　') },
       { label: '课意', value: result.transmissionSummary || result.lessonSummary || '从初传到末传观察事情的推进层次。' },
     ];
   }
-  if (isTaiyi(result)) {
+  if (message.method === 'taiyi' && 'taiyiPalace' in result && 'sixteenGods' in result) {
     return [
       { label: '局式', value: `${result.ganZhi}年 · ${result.yinYang}第${result.bureau}局` },
       { label: '核心宫位', value: `太乙${result.taiyiPosition} · 文昌${result.wenChangPosition} · 始击${result.shiJiPosition} · 计神${result.jiShenPosition}` },
       { label: '主客定算', value: `主算${result.lordCount} · 客算${result.guestCount} · 定算${result.setCount}` },
       { label: '将参', value: `主将${result.lordGeneral}/${result.lordAssistant}宫 · 客将${result.guestGeneral}/${result.guestAssistant}宫 · 定将${result.setGeneral}/${result.setAssistant}宫` },
-      { label: '盘面判断', value: result.judgments.join('；') },
+      { label: '盘面判断', value: (result.judgments || []).join('；') },
     ];
   }
   if (isAlmanac(result)) {
     return [
       { label: '事项', value: result.topicLabel },
-      { label: '日期建议', value: result.days.slice(0, 4).map((day) => `${day.date}：${day.highlights[0] || day.recommends[0] || '结合当日宜忌判断'}`).join('；') },
+      { label: '日期建议', value: result.days.slice(0, 4).map((day) => `${day.date}：${(day as any).highlights?.[0] || day.recommends[0] || '结合当日宜忌判断'}`).join('；') },
     ];
   }
   if (isBazi(result)) {
+    const p = result.pillars || result.chart?.pillars;
+    const dm = result.dayMaster || result.chart?.dayMaster;
+    const season = result.seasonInfo || result.chart?.seasonInfo;
     return [
-      { label: '四柱', value: `${result.pillars.year.gan}${result.pillars.year.zhi}　${result.pillars.month.gan}${result.pillars.month.zhi}　${result.pillars.day.gan}${result.pillars.day.zhi}　${result.pillars.hour.gan}${result.pillars.hour.zhi}` },
-      { label: '日主', value: `${result.dayMaster.gan}日主 · ${result.dayMaster.element}` },
-      { label: '农历', value: `${result.lunarDate.monthName}${result.lunarDate.dayName}` },
-      { label: '节气', value: result.seasonInfo.currentJieqi },
+      ...(p?.year ? [{ label: '四柱', value: `${p.year.gan}${p.year.zhi}　${p.month.gan}${p.month.zhi}　${p.day.gan}${p.day.zhi}　${p.hour.gan}${p.hour.zhi}` }] : []),
+      ...(dm ? [{ label: '日主', value: `${dm.gan}日主${dm.element ? ` · ${dm.element}` : ''}` }] : []),
+      ...(result.lunarDate ? [{ label: '农历', value: `${result.lunarDate.monthName}${result.lunarDate.dayName}` }] : []),
+      ...(season?.currentJieqi ? [{ label: '节气', value: season.currentJieqi }] : []),
       { label: '盘面摘要', value: formatReadingSummary(message.method, result) },
     ];
   }
   if (isZiwei(result)) {
+    const basic = (result.payload as any)?.basic_info;
+    const natal = result.natal;
+    if (natal) {
+      return [
+        { label: '命造', value: `${result.birth?.gender === 'male' ? '男命' : '女命'} · ${result.birth?.name || ''}` },
+        { label: '公历', value: natal.solarDate || '' },
+        { label: '农历', value: natal.lunarDate || '' },
+        { label: '四柱', value: natal.chineseDate || '' },
+        { label: '盘面摘要', value: formatReadingSummary(message.method, result) },
+      ];
+    }
     return [
-      { label: '命造', value: `${result.payload.basic_info.gender} · ${result.birth.name}` },
-      { label: '公历', value: result.payload.basic_info.solar_date },
-      { label: '农历', value: result.payload.basic_info.lunar_date },
-      { label: '四柱', value: [result.payload.basic_info.four_pillars?.year_pillar, result.payload.basic_info.four_pillars?.month_pillar, result.payload.basic_info.four_pillars?.day_pillar, result.payload.basic_info.four_pillars?.hour_pillar].filter(Boolean).join('　') },
+      { label: '命造', value: `${basic?.gender || ''} · ${result.birth?.name || ''}` },
+      { label: '公历', value: basic?.solar_date || '' },
+      { label: '农历', value: basic?.lunar_date || '' },
+      { label: '四柱', value: [basic?.four_pillars?.year_pillar, basic?.four_pillars?.month_pillar, basic?.four_pillars?.day_pillar, basic?.four_pillars?.hour_pillar].filter(Boolean).join('　') },
       { label: '盘面摘要', value: formatReadingSummary(message.method, result) },
     ];
   }
   if (isQizheng(result)) {
+    const rawAspects = Array.isArray(result.aspects) ? result.aspects : [];
     return [
-      { label: '命造', value: `${result.birth.name} · ${result.birth.gender === 'male' ? '男命' : '女命'}` },
-      { label: '公历', value: result.calendar.solar },
-      { label: '农历', value: result.calendar.lunar },
-      { label: '命身', value: `命主${result.mingZhu} · 命宫第${result.mingGong + 1}宫 · 身宫第${result.shenGong + 1}宫` },
-      { label: '星曜', value: result.stars.map((star) => `${star.name}${star.xiu}宿`).join(' · ') },
-      { label: '主要吊照', value: [...result.aspects].sort((left, right) => left.orbRatio - right.orbRatio).slice(0, 8).map((aspect) => `${aspect.star1}${aspect.type}${aspect.star2}`).join(' · ') || '—' },
+      { label: '命造', value: `${result.birth?.name || ''} · ${result.birth?.gender === 'male' ? '男命' : '女命'}` },
+      { label: '公历', value: result.calendar?.solar || '' },
+      { label: '农历', value: result.calendar?.lunar || '' },
+      { label: '命身', value: `命主${result.mingZhu || '—'} · 命宫第${Number(result.mingGong || 0) + 1}宫 · 身宫第${Number(result.shenGong || 0) + 1}宫` },
+      { label: '星曜', value: (result.stars || []).map((star: any) => `${star.name}${star.xiu || ''}宿`).join(' · ') },
+      { label: '主要吊照', value: [...rawAspects].sort((left: any, right: any) => (left.orbRatio ?? 99) - (right.orbRatio ?? 99)).slice(0, 8).map((aspect: any) => `${aspect.star1}${aspect.type}${aspect.star2}`).join(' · ') || '—' },
     ];
   }
   if (isAstrolabe(result)) {
     return [
-      { label: '出生资料', value: `${result.birth.dateTime} · ${result.birth.location}` },
-      { label: '太阳', value: result.planets.find((point) => point.name === 'Sun' || point.label === '太阳')?.formatted || '—' },
-      { label: '月亮', value: result.planets.find((point) => point.name === 'Moon' || point.label === '月亮')?.formatted || '—' },
-      { label: '上升', value: result.angles.find((point) => point.name === 'Ascendant' || point.label === '上升')?.formatted || '—' },
-      { label: '主要相位', value: result.aspects.slice(0, 8).map((aspect) => `${aspect.body1}${aspect.symbol}${aspect.body2}`).join(' · ') || '—' },
+      { label: '出生资料', value: `${result.birth?.dateTime || result.calendar?.solar || ''} · ${result.birth?.location || result.birth?.locationName || ''}` },
+      { label: '太阳', value: (result.planets || []).find((point: any) => point.name === 'Sun' || point.label === '太阳')?.formatted || '—' },
+      { label: '月亮', value: (result.planets || []).find((point: any) => point.name === 'Moon' || point.label === '月亮')?.formatted || '—' },
+      { label: '上升', value: (result.angles || []).find((point: any) => point.name === 'Ascendant' || point.label === '上升')?.formatted || '—' },
+      { label: '主要相位', value: (result.aspects || []).slice(0, 8).map((aspect: any) => `${aspect.body1}${aspect.symbol || ''}${aspect.body2}`).join(' · ') || '—' },
     ];
   }
   return [{ label: '盘面摘要', value: formatReadingSummary(message.method, result) }];
@@ -1569,317 +1428,7 @@ const filteredHistory = computed(() => {
     return matchesSearch && matchesCategory && matchesMethod && matchesInterpretation;
   });
 });
-const displayResult = computed<ReadingResult | null>(() => activeView.value === 'charts' ? chartResult.value : null);
-const selectedBaziCycle = computed(() => {
-  const result = displayResult.value;
-  return result && isBazi(result) ? result.luckInfo.cycles[selectedBaziCycleIndex.value] || result.luckInfo.cycles[0] || null : null;
-});
-const selectedBaziCycleContext = computed<FortuneSelectionContext | null>(() => {
-  const result = displayResult.value;
-  if (!result || !isBazi(result) || !selectedBaziCycle.value) return null;
-  try {
-    return buildFortuneSelectionContext(result, {
-      scope: 'dayun',
-      cycleIndex: selectedBaziCycleIndex.value,
-    });
-  } catch {
-    return null;
-  }
-});
-const selectedBaziYears = computed(() => {
-  const result = displayResult.value;
-  if (!result || !isBazi(result)) return [];
-  const cycle = selectedBaziCycle.value;
-  const years = cycle?.years?.length ? cycle.years : result.liunian || [];
-  const availableYears = new Set((selectedBaziCycleContext.value?.yearBreakdown || []).map((item) => item.year));
-  return availableYears.size ? years.filter((item) => availableYears.has(item.year)) : years;
-});
-const selectedBaziYearInfo = computed(() => selectedBaziYears.value.find((item) => item.year === selectedBaziYear.value) || selectedBaziYears.value[0] || null);
-interface BaziTraditionalColumn {
-  key: string;
-  label: string;
-  scope: 'natal' | 'fortune';
-  gan: string;
-  zhi: string;
-  tenGod: string;
-  hiddenPairs: Array<{ stem: string; tenGod: string }>;
-  nayin: string;
-  nayinElement: string;
-  lifeStage: string;
-  ziZuo: string;
-  kongWang: string[];
-  shensha: string[];
-}
-function calculateBaziKongWang(gan: string, zhi: string) {
-  const ganIndex = baziHeavenlyStems.indexOf(gan);
-  const zhiIndex = baziEarthlyBranches.indexOf(zhi);
-  if (ganIndex < 0 || zhiIndex < 0) return [];
-  const xunStartBranchIndex = (zhiIndex - ganIndex + 12) % 12;
-  return [
-    baziEarthlyBranches[(xunStartBranchIndex + 10) % 12]!,
-    baziEarthlyBranches[(xunStartBranchIndex + 11) % 12]!,
-  ];
-}
-
-function calculateBaziFortuneShensha(result: BaziChartResult, gan: string, zhi: string) {
-  if (!baziStemElements[gan] || !baziBranchElements[zhi]) return [];
-  try {
-    const shensha = getBaziShenShaCalculator().calculateAllShenSha([
-      [result.pillars.year.gan, result.pillars.year.zhi],
-      [result.pillars.month.gan, result.pillars.month.zhi],
-      [result.pillars.day.gan, result.pillars.day.zhi],
-      [gan, zhi],
-    ], result.gender).hour || [];
-    return filterCommonBaziShensha(shensha, commonBaziShensha);
-  } catch {
-    return [];
-  }
-}
-
-function shortBaziTenGod(name: string) {
-  return ({
-    比肩: '比',
-    劫财: '劫',
-    食神: '食',
-    伤官: '伤',
-    偏财: '才',
-    正财: '财',
-    七杀: '杀',
-    正官: '官',
-    偏印: '枭',
-    正印: '印',
-  } as Record<string, string>)[name] || name.slice(0, 1) || '—';
-}
-
-function baziGanTenGodShort(ganZhi: string, dayMaster: string) {
-  const gan = ganZhi.slice(0, 1);
-  return baziStemElements[gan] ? shortBaziTenGod(getTenGod(gan, dayMaster)) : '—';
-}
-
-function baziZhiTenGodShort(ganZhi: string, dayMaster: string) {
-  const zhi = ganZhi.slice(1, 2);
-  const mainHiddenStem = requireBaziRuntime().BRANCH_HIDDEN_STEMS[zhi]?.[0] || '';
-  return mainHiddenStem ? shortBaziTenGod(getTenGod(mainHiddenStem, dayMaster)) : '—';
-}
-
-const baziLunarDayLabels = [
-  '初一', '初二', '初三', '初四', '初五', '初六', '初七', '初八', '初九', '初十',
-  '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十',
-  '廿一', '廿二', '廿三', '廿四', '廿五', '廿六', '廿七', '廿八', '廿九', '三十',
-];
-const baziLunarDayFormatter = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', {
-  day: 'numeric',
-  timeZone: 'Asia/Shanghai',
-});
-
-function baziLunarDayLabel(date: string) {
-  const lunarDay = Number(baziLunarDayFormatter.format(new Date(`${date}T12:00:00+08:00`)).replace(/\D/g, ''));
-  return baziLunarDayLabels[lunarDay - 1] || date.slice(8, 10);
-}
-
-const baziTraditionalColumns = computed<BaziTraditionalColumn[]>(() => {
-  const result = displayResult.value;
-  if (!result || !isBazi(result)) return [];
-  const natalColumns = pillarItems.map((item) => ({
-    key: item.key,
-    label: item.label,
-    scope: 'natal' as const,
-    gan: result.pillars[item.key].gan,
-    zhi: result.pillars[item.key].zhi,
-    tenGod: item.key === 'day' ? (result.gender === 'male' ? '元男' : '元女') : result.tenGods[item.key],
-    hiddenPairs: result.hiddenStems[item.key].map((stem, index) => ({ stem, tenGod: result.hiddenTenGods[item.key][index] || '—' })),
-    nayin: result.nayin[item.key],
-    nayinElement: getNayinWuxing(`${result.pillars[item.key].gan}${result.pillars[item.key].zhi}`),
-    lifeStage: result.pillarLifeStages[item.key],
-    ziZuo: result.ziZuo[item.key],
-    kongWang: result.kongWang[item.key],
-    shensha: visibleBaziShensha(result, item.key),
-  }));
-  const selectedFortuneGanZhi = resolveSelectedBaziFortuneGanZhi({
-    cycle: selectedBaziCycle.value,
-    year: selectedBaziYearInfo.value,
-    month: selectedBaziMonthInfo.value,
-    hour: selectedBaziHourInfo.value,
-  });
-  const fortuneInputs = [
-    { key: 'dayun', label: '大运', ganZhi: selectedFortuneGanZhi.dayun },
-    { key: 'liunian', label: '流年', ganZhi: selectedFortuneGanZhi.liunian },
-    { key: 'liuyue', label: '流月', ganZhi: selectedFortuneGanZhi.liuyue },
-    { key: 'liushi', label: '流时', ganZhi: selectedFortuneGanZhi.liushi },
-  ];
-  const fortuneColumns = fortuneInputs.map(({ key, label, ganZhi }) => {
-    const gan = ganZhi[0] || '';
-    const zhi = ganZhi[1] || '';
-    const validGanZhi = Boolean(baziStemElements[gan] && baziBranchElements[zhi]);
-    const hiddenStems = validGanZhi ? requireBaziRuntime().BRANCH_HIDDEN_STEMS[zhi] || [] : [];
-    return {
-      key,
-      label,
-      scope: 'fortune' as const,
-      gan,
-      zhi,
-      tenGod: validGanZhi ? getTenGod(gan, result.dayMaster.gan) : '—',
-      hiddenPairs: hiddenStems.map((stem) => ({ stem, tenGod: getTenGod(stem, result.dayMaster.gan) })),
-      nayin: validGanZhi ? getNayin(ganZhi) : '—',
-      nayinElement: validGanZhi ? getNayinWuxing(ganZhi) : '',
-      lifeStage: validGanZhi ? getLifeStage(result.dayMaster.gan, zhi) : '—',
-      ziZuo: validGanZhi ? getLifeStage(gan, zhi) : '—',
-      kongWang: validGanZhi ? calculateBaziKongWang(gan, zhi) : [],
-      shensha: validGanZhi ? calculateBaziFortuneShensha(result, gan, zhi) : [],
-    };
-  });
-  return [...natalColumns, ...fortuneColumns];
-});
-const visibleBaziTraditionalColumns = computed(() => baziTraditionalColumns.value.filter((column) => (
-  column.scope === 'natal' || baziFortuneColumnVisibility[column.key as BaziFortuneColumnKey]
-)));
-const firstVisibleBaziFortuneColumnKey = computed(() => (
-  visibleBaziTraditionalColumns.value.find((column) => column.scope === 'fortune')?.key || ''
-));
-const baziTraditionalTableStyle = computed(() => ({
-  '--bazi-column-count': visibleBaziTraditionalColumns.value.length,
-  '--bazi-table-min-width': `${68 + visibleBaziTraditionalColumns.value.length * 84}px`,
-  '--bazi-mobile-table-min-width': `${40 + visibleBaziTraditionalColumns.value.length * 54}px`,
-  '--bazi-small-mobile-table-min-width': `${34 + visibleBaziTraditionalColumns.value.length * 46}px`,
-}));
-function formatBaziStartInfo(value: string): string {
-  return value.replace(/[（(]\s*按实际节气时刻计算，三日折一年\s*[）)]/g, '').trim();
-}
-function formatBaziUsefulElements(value: { primaryFavorableWuxing?: string; secondaryFavorableWuxing?: string[]; favorableWuxing?: string[]; useful?: string }): string {
-  const elements = [value.primaryFavorableWuxing, ...(value.secondaryFavorableWuxing || []), ...(value.favorableWuxing || [])].filter(Boolean);
-  return [...new Set(elements)].join('、') || value.useful || '随局取用';
-}
-function getBaziFortuneContext(scope: 'year' | 'month' | 'day'): FortuneSelectionContext | null {
-  const result = displayResult.value;
-  if (!result || !isBazi(result) || selectedBaziYear.value === null) return null;
-  try {
-    return buildFortuneSelectionContext(result, {
-      scope,
-      cycleIndex: selectedBaziCycleIndex.value,
-      year: selectedBaziYear.value,
-      ...(scope === 'year' ? {} : { month: selectedBaziMonth.value ?? undefined }),
-      ...(scope === 'day' ? { day: selectedBaziDayIndex.value ?? undefined } : {}),
-    });
-  } catch {
-    return null;
-  }
-}
-const selectedBaziYearContext = computed(() => getBaziFortuneContext('year'));
-const selectedBaziMonths = computed(() => selectedBaziYearContext.value?.monthBreakdown || []);
-const selectedBaziMonthInfo = computed(() => selectedBaziMonths.value.find((item) => item.month === selectedBaziMonth.value) || selectedBaziMonths.value[0] || null);
-const selectedBaziMonthContext = computed(() => getBaziFortuneContext('month'));
-const selectedBaziDays = computed(() => {
-  const monthStartDate = selectedBaziMonthInfo.value?.startDate;
-  const monthStart = monthStartDate ? new Date(`${monthStartDate}T12:00:00`).getTime() : Number.NaN;
-  return (selectedBaziMonthContext.value?.dayBreakdown || []).map((day, index) => {
-    const dayTimestamp = new Date(`${day.date}T12:00:00`).getTime();
-    const dateOffset = Number.isFinite(monthStart) && Number.isFinite(dayTimestamp)
-      ? Math.round((dayTimestamp - monthStart) / 86_400_000)
-      : index;
-    return { ...day, selectionIndex: dateOffset + 1 };
-  });
-});
-const selectedBaziDayInfo = computed(() => selectedBaziDays.value.find((day) => day.selectionIndex === selectedBaziDayIndex.value) || null);
-const selectedBaziDayContext = computed(() => getBaziFortuneContext('day'));
-const selectedBaziHours = computed(() => selectedBaziDayContext.value?.hourBreakdown || []);
-const selectedBaziHourInfo = computed(() => selectedBaziHours.value[selectedBaziHourIndex.value] || selectedBaziHours.value[0] || null);
-const selectedBaziFortuneTriggerSummary = computed(() => {
-  const result = displayResult.value;
-  if (!result || !isBazi(result)) return [];
-  const layers: FortuneTriggerLayer[] = [];
-  const appendLayer = (layer: FortuneTriggerLayer | null) => {
-    if (layer?.ganZhi.length === 2) layers.push(layer);
-  };
-  appendLayer(selectedBaziCycle.value ? {
-    id: `dayun-${selectedBaziCycleIndex.value}`,
-    type: 'dayun',
-    label: selectedBaziCycle.value.isXiaoyun ? '小运' : '大运',
-    ganZhi: selectedBaziCycle.value.ganZhi,
-  } : null);
-  appendLayer(selectedBaziYearInfo.value ? {
-    id: `year-${selectedBaziYearInfo.value.year}`,
-    type: 'year',
-    label: '流年',
-    ganZhi: selectedBaziYearInfo.value.ganZhi,
-  } : null);
-  appendLayer(selectedBaziMonthInfo.value ? {
-    id: `month-${selectedBaziYear.value}-${selectedBaziMonthInfo.value.month}`,
-    type: 'month',
-    label: '流月',
-    ganZhi: selectedBaziMonthInfo.value.ganZhi,
-  } : null);
-  appendLayer(selectedBaziDayInfo.value ? {
-    id: `day-${selectedBaziDayInfo.value.date}`,
-    type: 'day',
-    label: '流日',
-    ganZhi: selectedBaziDayInfo.value.ganZhi,
-  } : null);
-  appendLayer(selectedBaziHourInfo.value ? {
-    id: `hour-${selectedBaziDayInfo.value?.date || 'unknown'}-${selectedBaziHourIndex.value}`,
-    type: 'hour',
-    label: '流时',
-    ganZhi: selectedBaziHourInfo.value.ganZhi,
-  } : null);
-  if (!layers.length) return [];
-  try {
-    return summarizeBaziFortuneTriggers(analyzeFortuneTriggers(result, layers));
-  } catch {
-    return [];
-  }
-});
-
-function formatBaziHourLabel(label: string) {
-  return label.replace('早子时', '子时').replace('早子', '子');
-}
-
-const baziHourTimeRanges: Record<string, string> = {
-  '子': '23:00-01:00',
-  '丑': '01:00-03:00',
-  '寅': '03:00-05:00',
-  '卯': '05:00-07:00',
-  '辰': '07:00-09:00',
-  '巳': '09:00-11:00',
-  '午': '11:00-13:00',
-  '未': '13:00-15:00',
-  '申': '15:00-17:00',
-  '酉': '17:00-19:00',
-  '戌': '19:00-21:00',
-  '亥': '21:00-23:00',
-};
-
-function formatBaziHourTimeRange(label: string) {
-  return baziHourTimeRanges[formatBaziHourLabel(label).slice(0, 1)] || '';
-}
-
-function formatBaziHourStartTime(label: string) {
-  return formatBaziHourTimeRange(label).split('-')[0] || formatBaziHourLabel(label);
-}
-
-const selectedZiweiPalace = computed(() => {
-  const result = displayResult.value;
-  if (!result || !isZiwei(result)) return null;
-  return result.payload.palaces.find((palace) => palace.index === selectedZiweiPalaceIndex.value) || result.payload.palaces[0] || null;
-});
-const selectedZiweiRelations = computed(() => {
-  const result = displayResult.value;
-  const palace = selectedZiweiPalace.value;
-  if (!result || !isZiwei(result) || !palace) return { sanfang: '', opposite: '' };
-  const relation = ziweiSanfangIndexes(result);
-  const nameByIndex = (index: number) => result.payload.palaces.find((item) => item.index === index)?.name || '';
-  return {
-    sanfang: relation.triangle.filter((index) => index !== palace.index).map(nameByIndex).filter(Boolean).join('、'),
-    opposite: relation.opposite === null ? '' : nameByIndex(relation.opposite),
-  };
-});
-
-function ziweiYearlyAges(palace: ZiweiChartData['payload']['palaces'][number], result: ZiweiChartData) {
-  const birthYearPillar = result.payload.basic_info.four_pillars?.year_pillar || '';
-  const birthBranchIndex = earthlyBranches.indexOf(birthYearPillar.slice(-1));
-  const palaceBranchIndex = earthlyBranches.indexOf(palace.earthly_branch);
-  if (birthBranchIndex < 0 || palaceBranchIndex < 0) return [];
-  const firstAge = ((palaceBranchIndex - birthBranchIndex + earthlyBranches.length) % earthlyBranches.length) + 1;
-  return Array.from({ length: 10 }, (_, index) => firstAge + index * earthlyBranches.length).filter((age) => age <= 120);
-}
+const showAlmanacAstro = ref(false);
 const almanacWeekdays = ['日', '一', '二', '三', '四', '五', '六'];
 const almanacToday = formatAlmanacDate(new Date());
 const almanacMonthLabel = computed(() => {
@@ -2030,7 +1579,6 @@ const isManualDivinationKind = (kind: DivinationKind): kind is ManualDivinationK
 function closeFloatingPanelsOnOutsidePointer(event: PointerEvent) {
   const target = event.target;
   if (!(target instanceof Node)) return;
-  if (showBaziColumnSettings.value && !baziColumnSettingsRef.value?.contains(target)) showBaziColumnSettings.value = false;
   if (showAiPicker.value && !topbarAiPickerRef.value?.contains(target)) showAiPicker.value = false;
   if (showCaseSwitcher.value && !topbarCasePickerRef.value?.contains(target)) {
     showCaseSwitcher.value = false;
@@ -2141,12 +1689,10 @@ async function restoreCases() {
   try {
     const storedCases = parseLocalStorageJson<CaseProfile[]>(localStorage, 'shiyue-cases');
     if (Array.isArray(storedCases) && storedCases.length) {
-      if (storedCases.some(caseNeedsLocationRuntime)) await ensureLocationRuntime();
       cases.value = storedCases.map((item, index) => hydrateCase(item, index));
     } else if (!localStorage.getItem('shiyue-cases')) {
       const oldBirth = parseLocalStorageJson<Partial<BirthForm>>(localStorage, 'guangxing-birth');
       if (oldBirth) {
-        await ensureLocationRuntime();
         cases.value = [hydrateCase({ ...oldBirth, timeBasis: 'clock', isDefault: true }, 0)];
       }
     }
@@ -2595,8 +2141,7 @@ function closeFloatingPanelsFromKeyboard(event: KeyboardEvent) {
   else if (showCaseSwitcher.value) {
     showCaseSwitcher.value = false;
     caseSwitcherSearch.value = '';
-  } else if (showBaziColumnSettings.value) showBaziColumnSettings.value = false;
-  else if (chatSelectionMode.value) cancelChatSelection();
+  } else if (chatSelectionMode.value) cancelChatSelection();
 }
 
 function handleNativeBack(event: Event) {
@@ -2617,8 +2162,7 @@ function handleNativeBack(event: Event) {
   else if (showCaseSwitcher.value) {
     showCaseSwitcher.value = false;
     caseSwitcherSearch.value = '';
-  } else if (showBaziColumnSettings.value) showBaziColumnSettings.value = false;
-  else if (chatSelectionMode.value) cancelChatSelection();
+  } else if (chatSelectionMode.value) cancelChatSelection();
   else return;
   event.preventDefault();
 }
@@ -3054,7 +2598,7 @@ function applyAgentSelection(selection: AgentToolSelection, questionText: string
     return;
   }
   if (selection.mode === 'chart') {
-    homeChartKind.value = selection.chartKind;
+    homeChartKind.value = selection.chartKind as HomeChartKind;
     agentBaziFortune.value = selection.baziFortune || null;
     agentZiweiFortune.value = selection.ziweiFortune || null;
     agentAstrolabeFortune.value = selection.astrolabeFortune || null;
@@ -3815,17 +3359,8 @@ function updateHuangjiYear(event: Event) {
 }
 
 async function chooseChart(kind: ChartKind) {
-  showBaziColumnSettings.value = false;
-  if (kind === 'bazi') {
-    try {
-      await ensureBaziRuntime();
-    } catch {
-      showToast('八字排盘加载失败，请检查网络后重试。');
-      return;
-    }
-  }
   chartKind.value = kind;
-  const cached = activeCase.value?.date && activeCase.value?.time ? getCachedChart(kind, activeCase.value) : null;
+  const cached = activeCase.value?.date ? getCachedChart(kind, activeCase.value) : null;
   if (cached) {
     applyChartResult(kind, cached.result, cached.createdAt);
   } else {
@@ -3909,10 +3444,7 @@ async function openCompatibilityCaseChart(caseId: string) {
   }
 }
 
-const externalRegions = [
-  { id: 'tokyo', label: '东京', locationName: '东京', latitude: '35.6762', longitude: '139.6503', timezone: '9' },
-  { id: 'singapore', label: '新加坡', locationName: '新加坡', latitude: '1.3521', longitude: '103.8198', timezone: '8' },
-] as const;
+const externalRegions = OVERSEAS_REGIONS;
 
 function selectableProvinceOptions(profile: CaseProfile) {
   return profile.provinceId === 'overseas'
@@ -3952,6 +3484,7 @@ function applyBirthPlacePath(profile: CaseProfile, path: BirthPlaceCascadePath) 
   profile.longitude = String(pathCoordinate(path, 'longitude') ?? profile.longitude);
   profile.latitude = String(pathCoordinate(path, 'latitude') ?? resolveBirthPlaceApproximateLatitude(finalNode.id));
   profile.timezone = '8';
+  profile.timeZoneId = 'Asia/Shanghai';
   profile.timeBasis = 'trueSolar';
 }
 
@@ -3966,6 +3499,7 @@ function applyExternalRegion(profile: CaseProfile, regionId = profile.regionId |
   profile.latitude = region.latitude;
   profile.longitude = region.longitude;
   profile.timezone = region.timezone;
+  profile.timeZoneId = region.timeZoneId;
   profile.timeBasis = 'trueSolar';
 }
 
@@ -4179,7 +3713,7 @@ function resolvedBirthPlaceValues(result: ResolvedBirthPlace) {
 const birthPlaceSearchResults = computed<BirthPlaceSearchResult[]>(() => {
   if (!birthPicker.open || birthPicker.kind !== 'region') return [];
   const query = birthPlaceSearchQuery.value.trim();
-  if (!query || !locationRuntime) return [];
+  if (!query) return [];
   const normalizedQuery = query.toLocaleLowerCase().replace(/[\s·-]+/g, '');
   const externalMatches = externalRegions
     .filter((region) => `${region.label}${region.locationName}${region.id}`.toLocaleLowerCase().replace(/[\s·-]+/g, '').includes(normalizedQuery))
@@ -4220,14 +3754,6 @@ function chooseCaseCalendar(profile: CaseProfile, value: string) {
 }
 
 async function openBirthPicker(kind: BirthPickerKind, target: BirthPickerTarget) {
-  if (kind === 'region') {
-    try {
-      await ensureLocationRuntime();
-    } catch {
-      showToast('地区数据加载失败，请检查网络后重试。');
-      return;
-    }
-  }
   const profile = profileForBirthPicker(target);
   birthPlaceSearchQuery.value = '';
   birthPicker.kind = kind;
@@ -4449,20 +3975,31 @@ function resetNewCaseDraft() {
 
 function caseValidationMessage(profile: CaseProfile) {
   if (!profile.label.trim() && !profile.name.trim()) return '请填写备注或姓名。';
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(profile.date) || !/^\d{2}:\d{2}$/.test(profile.time)) return '请选择出生日期和时间。';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(profile.date)) return '请选择出生日期。';
   const [year, month, day] = profile.date.split('-').map(Number);
-  const [hour, minute] = profile.time.split(':').map(Number);
+  const clockKind = profile.clockKind ?? 'exact';
+  if (clockKind === 'exact') {
+    if (!/^\d{2}:\d{2}$/.test(profile.time)) return '请选择出生日期和时间。';
+    const [hour, minute] = profile.time.split(':').map(Number);
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return '出生日期或时间无效，请重新选择。';
+  } else if (clockKind === 'shichen' && (profile.shichenIndex === undefined || !Number.isInteger(profile.shichenIndex))) {
+    return '请选择出生时辰。';
+  } else if (clockKind === 'range' && (!profile.rangeStart || !profile.rangeEnd)) {
+    return '请填写出生时段起止时间。';
+  }
   if (getBirthDateValidationMessage({
     year,
     month,
     day,
     dateType: profile.dateType,
     isLeapMonth: profile.dateType === 'lunar' && profile.isLeapMonth,
-  }) || hour < 0 || hour > 23 || minute < 0 || minute > 59) return '出生日期或时间无效，请重新选择。';
-  try {
-    getBirthCalendarInfo(profile);
-  } catch {
-    return '出生日期或时间无效，请重新选择。';
+  })) return '出生日期无效，请重新选择。';
+  if (clockKind === 'exact') {
+    try {
+      getBirthCalendarInfo(profile);
+    } catch {
+      return '出生日期或时间无效，请重新选择。';
+    }
   }
   if (profile.timeBasis === 'trueSolar' && (!profile.regionId || !profile.locationName)) return '请选择出生地区。';
   return '';
@@ -4471,6 +4008,23 @@ function caseValidationMessage(profile: CaseProfile) {
 function setNewCaseError(message: string, controlId: string) {
   caseError.value = message;
   nextTick(() => document.getElementById(controlId)?.focus());
+}
+
+function isChinaDstYear(dateText?: string): boolean {
+  const y = Number((dateText || '').slice(0, 4));
+  return Number.isInteger(y) && y >= 1986 && y <= 1991;
+}
+
+function applyReversedRangeToDraft(payload: { start: string; end: string; pillars: { year: string; month: string; day: string; hour: string } }) {
+  newCaseDraft.value.dateType = 'solar';
+  newCaseDraft.value.isLeapMonth = false;
+  newCaseDraft.value.date = payload.start.slice(0, 10);
+  newCaseDraft.value.time = payload.start.slice(11, 16);
+  newCaseDraft.value.clockKind = 'range';
+  newCaseDraft.value.rangeStart = payload.start;
+  newCaseDraft.value.rangeEnd = payload.end;
+  newCaseDraft.value.rangePillars = payload.pillars;
+  showToast(`已带入反推时间段：${payload.start.slice(0, 10)} ${payload.start.slice(11, 16)}～${payload.end.slice(11, 16)}`);
 }
 
 function saveNewCase() {
@@ -4584,7 +4138,7 @@ async function buildAiRequest(
     const schools = resolvePromptSchoolIds(schoolMethod, appPreferences.displayLevel, appPreferences.promptSchoolChoices);
     const corePrompt = mode === 'divination' ? await buildDivinationReadingPrompt(kind, result, { question: questionText, schools }) : undefined;
     const chartPrompt = mode === 'chart' && isChartReading(kind)
-      ? (await import('./lib/chartPrompt')).buildChartReadingPrompt(kind, result, { ...chartPromptOptions, question: questionText, schools })
+      ? await (await import('./lib/chartPrompt')).buildChartReadingPromptAsync(kind, result, { ...chartPromptOptions, question: questionText, schools })
       : undefined;
     request.reading = {
       summary: formatReadingSummary(kind, result),
@@ -4593,6 +4147,27 @@ async function buildAiRequest(
     };
   }
   return request;
+}
+
+async function handleWorkbenchAskAi(payload: { prompt: string; question: string; v2Result?: { method?: string; summary?: { lines?: string[] }; data?: unknown } }) {
+  const methodId = (payload.v2Result?.method || chartKind.value) as DivinationKind;
+  const request: AiInterpretationRequest = {
+    mode: 'chart',
+    question: payload.question,
+    method: kindMeta[methodId]?.label || 'V2 命盘推演',
+    ...(activeCase.value ? { profile: snapshotReadingProfile(activeCase.value) || undefined } : {}),
+    preferences: {
+      answerPreference: appPreferences.answerPreference,
+      displayLevel: appPreferences.displayLevel,
+    },
+    aiConfig: channelToAiConfig(activeAiChannel.value),
+    reading: {
+      summary: payload.v2Result?.summary?.lines?.[0] || payload.question,
+      data: payload.v2Result?.data || {},
+      prompt: payload.prompt,
+    },
+  };
+  await requestInterpretation(request, false, chatSessionId, null);
 }
 
 async function buildCombinedChartAiRequest(
@@ -4607,7 +4182,7 @@ async function buildCombinedChartAiRequest(
   request.reading = {
     summary: `八字：${formatReadingSummary('bazi', bazi)}；紫微：${formatReadingSummary('ziwei', ziwei)}`,
     data: { kind: 'bazi-ziwei' },
-    prompt: (await import('./lib/chartPrompt')).buildBaziZiweiCombinedPrompt(bazi, ziwei, {
+    prompt: await (await import('./lib/chartPrompt')).buildBaziZiweiCombinedPromptAsync(bazi, ziwei, {
       question: questionText,
       baziFortune,
       baziSchools: resolvePromptSchoolIds('bazi', appPreferences.displayLevel, appPreferences.promptSchoolChoices),
@@ -4708,8 +4283,6 @@ async function completeDivination(
   appendToChat = true,
   sessionId = chatSessionId,
 ) {
-  if (sessionId !== chatSessionId) return;
-  if (kind === 'bazi') await ensureBaziRuntime();
   if (sessionId !== chatSessionId) return;
   const createdAt = Date.now();
   const record: ReadingRecord = {
@@ -4946,7 +4519,7 @@ async function beginReading() {
         method: response.label,
         reading: {
           summary: instantChartSummary(response),
-          data: { type: response.type, timeStandard: response.timeStandard, generatedAt: response.generatedAt },
+          data: { type: response.type, timeStandard: response.timeStandard, generatedAt: response.basis.utcDateTime },
           prompt: buildInstantAiPrompt(response, instantAiQuestion),
         },
         preferences: {
@@ -5171,31 +4744,7 @@ function astrolabeTargetDate(fortune?: AgentAstrolabeFortune | null) {
 
 async function calculateChart(kind: ChartKind, birth: CaseProfile, options: AgentChartCalculationOptions = {}): Promise<ReadingResult> {
   if (kind === 'ziwei') return await runZiweiChart(birth, options.ziweiFortune || { scope: 'full' });
-  if (kind === 'bazi') await ensureBaziRuntime();
   const result = await runDivination(kind, new Date(), birth);
-  if (kind === 'astrolabe' && isAstrolabe(result)) {
-    const { buildAstrolabeFullScopeContexts, buildAstrolabeScopeContext } = await import('mingyu-core/divination/astrolabe-scope');
-    const fortune = options.astrolabeFortune || { scope: 'yearly' as const, date: String(new Date().getFullYear()) };
-    const targetDate = astrolabeTargetDate(fortune);
-    let fortuneScope = buildAstrolabeScopeContext(result, fortune.scope, targetDate);
-    if (fortune.scope === 'full') {
-      const contexts = buildAstrolabeFullScopeContexts(result, targetDate);
-      fortuneScope = {
-        ...fortuneScope,
-        promptText: [contexts.natal, contexts.yearly, contexts.monthly, contexts.daily]
-          .map((context) => context.promptText)
-          .filter(Boolean)
-          .join('\n\n'),
-        solarReturnEvidence: contexts.yearly.solarReturnEvidence,
-        secondaryProgressionEvidence: contexts.yearly.secondaryProgressionEvidence,
-        solarArcEvidence: contexts.yearly.solarArcEvidence,
-      };
-    }
-    return {
-      ...result,
-      fortuneScope,
-    } as AstrolabeChartData;
-  }
   return result;
 }
 
@@ -5204,37 +4753,12 @@ async function calculateUncachedChart(kind: ChartKind, birth: CaseProfile, optio
 }
 
 async function calculateCachedChart(kind: ChartKind, birth: CaseProfile) {
-  if (kind === 'bazi') await ensureBaziRuntime();
   const cached = getCachedChart(kind, birth);
   if (cached) return { result: cached.result, createdAt: cached.createdAt };
   const result = await calculateChart(kind, birth);
   const createdAt = Date.now();
   cacheChart(kind, birth, result, createdAt);
   return { result, createdAt };
-}
-
-function resetBaziFortuneDetailSelection() {
-  const now = new Date();
-  const today = formatFortuneDateKey(now);
-  const monthOptions = selectedBaziMonths.value;
-  const currentMonth = selectedBaziYear.value === now.getFullYear()
-    ? monthOptions.find((item) => {
-      const timestamp = now.getTime();
-      return timestamp >= item.timeRange.startTimestamp && timestamp < item.timeRange.endTimestamp;
-    })
-    : null;
-  selectedBaziMonth.value = currentMonth?.month ?? monthOptions[0]?.month ?? null;
-
-  const dayOptions = selectedBaziDays.value;
-  const currentDay = selectedBaziYear.value === now.getFullYear()
-    ? dayOptions.find((item) => item.date === today)
-    : null;
-  selectedBaziDayIndex.value = currentDay?.selectionIndex ?? dayOptions[0]?.selectionIndex ?? null;
-
-  const currentHourIndex = currentDay ? selectedBaziHours.value.findIndex((hour) => (
-    now.getTime() >= hour.interval.startTimestamp && now.getTime() < hour.interval.endTimestamp
-  )) : -1;
-  selectedBaziHourIndex.value = currentHourIndex >= 0 ? currentHourIndex : 0;
 }
 
 function applyChartResult(kind: ChartKind, result: ReadingResult, createdAt: number) {
@@ -5255,153 +4779,6 @@ function applyChartResult(kind: ChartKind, result: ReadingResult, createdAt: num
       locationName: currentCase.value.locationName,
     },
   };
-  if (isBazi(result)) {
-    const now = new Date();
-    const currentYear = now.getFullYear();
-    const activeCycle = getLuckCycleForDate(result.luckInfo.cycles, now);
-    const activeIndex = result.luckInfo.cycles.findIndex((cycle) => cycle === activeCycle);
-    selectedBaziCycleIndex.value = activeIndex >= 0 ? activeIndex : 0;
-    const activeYears = selectedBaziYears.value;
-    selectedBaziYear.value = activeYears.some((item) => item.year === currentYear) ? currentYear : activeYears[0]?.year || null;
-    resetBaziFortuneDetailSelection();
-  }
-  if (isZiwei(result)) {
-    selectedZiweiScope.value = 'origin';
-    if (result.payloadByScope?.origin) result.payload = result.payloadByScope.origin;
-    selectedZiweiPalaceIndex.value = result.payload.palaces.find((palace) => palace.name === '命宫')?.index ?? result.payload.palaces[0]?.index ?? 0;
-    void nextTick(centerZiweiChart);
-  }
-}
-
-function chooseBaziCycle(index: number) {
-  const result = displayResult.value;
-  if (!result || !isBazi(result) || !result.luckInfo.cycles[index]) return;
-  selectedBaziCycleIndex.value = index;
-  const years = selectedBaziYears.value;
-  const currentYear = new Date().getFullYear();
-  selectedBaziYear.value = years.some((item) => item.year === currentYear) ? currentYear : years[0]?.year || null;
-  resetBaziFortuneDetailSelection();
-}
-
-function chooseBaziYear(year: number) {
-  selectedBaziYear.value = year;
-  resetBaziFortuneDetailSelection();
-}
-
-function chooseBaziMonth(month: number) {
-  selectedBaziMonth.value = month;
-  const dayOptions = selectedBaziDays.value;
-  const today = formatFortuneDateKey(new Date());
-  const currentDay = dayOptions.find((item) => item.date === today);
-  selectedBaziDayIndex.value = currentDay?.selectionIndex ?? dayOptions[0]?.selectionIndex ?? null;
-  selectedBaziHourIndex.value = 0;
-}
-
-function chooseBaziDay(index: number) {
-  selectedBaziDayIndex.value = index;
-  selectedBaziHourIndex.value = 0;
-}
-
-function returnBaziFortuneToToday() {
-  const result = displayResult.value;
-  if (!result || !isBazi(result)) return;
-  const now = new Date();
-  const activeCycle = getLuckCycleForDate(result.luckInfo.cycles, now);
-  const activeIndex = result.luckInfo.cycles.findIndex((cycle) => cycle === activeCycle);
-  selectedBaziCycleIndex.value = activeIndex >= 0 ? activeIndex : 0;
-  const years = selectedBaziYears.value;
-  selectedBaziYear.value = years.some((item) => item.year === now.getFullYear())
-    ? now.getFullYear()
-    : years[0]?.year || null;
-  resetBaziFortuneDetailSelection();
-  void nextTick(() => {
-    document.querySelectorAll<HTMLElement>('.bazi-fortune-board .luck-list, .bazi-fortune-board .liunian-list, .bazi-fortune-board .bazi-fortune-strip')
-      .forEach((strip) => {
-        const activeOption = strip.querySelector<HTMLElement>('button.active');
-        if (!activeOption) return;
-        strip.scrollTo({
-          behavior: 'smooth',
-          left: Math.max(0, activeOption.offsetLeft - (strip.clientWidth - activeOption.offsetWidth) / 2),
-        });
-      });
-  });
-}
-
-function handleBaziFortuneWheel(event: WheelEvent) {
-  if (!event.deltaX || Math.abs(event.deltaX) < Math.abs(event.deltaY)) return;
-  const pointedElement = document.elementFromPoint(event.clientX, event.clientY);
-  const strip = pointedElement?.closest<HTMLElement>('.bazi-fortune-board .luck-list, .bazi-fortune-board .liunian-list, .bazi-fortune-board .bazi-fortune-strip');
-  if (!strip) return;
-  const maxScrollLeft = strip.scrollWidth - strip.clientWidth;
-  if (maxScrollLeft <= 0) return;
-  const nextScrollLeft = Math.max(0, Math.min(maxScrollLeft, strip.scrollLeft + event.deltaX));
-  if (nextScrollLeft === strip.scrollLeft) return;
-  event.preventDefault();
-  strip.scrollLeft = nextScrollLeft;
-}
-
-async function interpretSelectedBaziFortune(scope: 'dayun' | 'year') {
-  const result = displayResult.value;
-  const sessionId = chatSessionId;
-  const record = chartRecord.value;
-  if (!result || !isBazi(result) || isInterpreting.value) return;
-  const cycle = result.luckInfo.cycles[selectedBaziCycleIndex.value];
-  if (!cycle) return;
-  if (scope === 'year' && !selectedBaziYear.value) return;
-  const fortune: BaziFortuneRequest = scope === 'year'
-    ? { scope, cycleIndex: selectedBaziCycleIndex.value, year: selectedBaziYear.value! }
-    : { scope, cycleIndex: selectedBaziCycleIndex.value };
-  const questionText = scope === 'year'
-    ? `请解读${selectedBaziYear.value}年流年，并结合所属${cycle.ganZhi}大运说明主要变化、触发条件和现实建议。`
-    : `请解读${cycle.ganZhi}大运的整体主题、阶段变化、关键领域和现实建议。`;
-  await requestInterpretation(await buildAiRequest(
-    'chart',
-    questionText,
-    'bazi',
-    result,
-    activeAiChannel.value,
-    { baziFortune: fortune },
-    record ? historyReadingProfile(record) : null,
-  ), false, sessionId, record?.id || null);
-}
-
-function chooseZiweiScope(scope: ZiweiScope) {
-  const result = displayResult.value;
-  if (!result || !isZiwei(result) || !result.payloadByScope?.[scope]) return;
-  selectedZiweiScope.value = scope;
-  result.payload = result.payloadByScope[scope];
-  selectedZiweiPalaceIndex.value = result.payload.active_scope.palace_index
-    ?? result.payload.palaces.find((palace) => palace.name === '命宫')?.index
-    ?? result.payload.palaces[0]?.index
-    ?? 0;
-}
-
-function selectZiweiPalace(index: number) {
-  selectedZiweiPalaceIndex.value = index;
-}
-
-function centerZiweiChart() {
-  const scroller = ziweiChartScrollRef.value;
-  if (!scroller || !window.matchMedia('(max-width: 720px)').matches) return;
-  scroller.scrollLeft = Math.max(0, (scroller.scrollWidth - scroller.clientWidth) / 2);
-}
-
-function astroAnnualScope(result: AstrolabeData) {
-  const context = (result as AstrolabeChartData).fortuneScope || (result as AstrolabeChartData).annualScope || null;
-  return context?.scope === 'yearly' ? context : null;
-}
-
-function astroFortuneYear(result: AstrolabeData) {
-  return Number(astroAnnualScope(result)?.dateStr.slice(0, 4)) || currentFortuneYear;
-}
-
-function formatAstroAnnualDate(value?: string) {
-  if (!value) return '';
-  return value.replace('T', ' ').replace(/\.\d{3}Z$/, '').slice(0, 16);
-}
-
-function formatAstroAnnualAspects(values?: string[]) {
-  return values?.slice(0, 2).map((item) => item.split('（')[0]).join(' · ') || '';
 }
 
 async function runChart(shouldRecord = true) {
@@ -5410,7 +4787,7 @@ async function runChart(shouldRecord = true) {
   chartError.value = '';
   aiError.value = '';
   aiAnswer.value = '';
-  if (!activeCase.value?.date || !activeCase.value?.time) {
+  if (!activeCase.value?.date) {
     chartResult.value = null;
     chartRecord.value = null;
     chartLoading.value = false;
@@ -5419,17 +4796,6 @@ async function runChart(shouldRecord = true) {
   }
   const kind = chartKind.value as ChartKind;
   const profile: CaseProfile = { ...currentCase.value };
-  if (kind === 'bazi') {
-    try {
-      await ensureBaziRuntime();
-    } catch {
-      if (requestId !== chartRequestId) return;
-      chartLoading.value = false;
-      chartError.value = '八字排盘加载失败，请检查网络后重试。';
-      return;
-    }
-  }
-  if (requestId !== chartRequestId) return;
   const cached = getCachedChart(kind, profile);
   if (cached) {
     applyChartResult(kind, cached.result, cached.createdAt);
@@ -5495,7 +4861,7 @@ async function refreshHomeFortunePreview() {
       return;
     }
     await new Promise((resolve) => window.setTimeout(resolve, 60));
-    const result = generateDailyFortune(now, profile, 'today');
+    const result = await generateDailyFortune(now, profile, 'today');
     if (requestId === homeFortuneRequestId) homeFortunePreview.value = result;
   } catch {
     if (requestId === homeFortuneRequestId) homeFortunePreview.value = null;
@@ -5521,7 +4887,7 @@ async function refreshDailyFortune() {
     dailyFortune.value = null;
     fortuneLoading.value = true;
     await new Promise((resolve) => window.setTimeout(resolve, 80));
-    const result = generateDailyFortune(referenceDate, profile, period);
+    const result = await generateDailyFortune(referenceDate, profile, period);
     if (requestId === fortuneRequestId) {
       dailyFortune.value = result;
       if (period === 'today' && isCurrentFortuneDate.value) homeFortunePreview.value = result;
@@ -5533,12 +4899,12 @@ async function refreshDailyFortune() {
   }
 }
 
-function refreshAlmanac() {
+async function refreshAlmanac() {
   almanacError.value = '';
   try {
     if (almanacMode.value === 'personal' && !activeAlmanacProfiles.value.length) throw new Error('请先选择至少一个资料完整的案例。');
     const range = getAlmanacMonthRange(almanacMonth.value);
-    const result = generateLocalAlmanac({
+    const result = await generateLocalAlmanac({
       mode: almanacMode.value,
       topic: 'custom',
       startDate: range.startDate,
@@ -5582,7 +4948,7 @@ async function refreshAlmanacSearch() {
     const items: AlmanacSearchItem[] = [];
     for (const chunk of chunks) {
       if (requestId !== almanacSearchRequestId) return;
-      const result = generateLocalAlmanac({
+      const result = await generateLocalAlmanac({
         mode: almanacMode.value,
         topic,
         startDate: chunk.startDate,
@@ -5645,11 +5011,10 @@ watch(() => JSON.stringify(activeCase.value), () => {
 }, { flush: 'sync' });
 
 watch([activeView, chartKind, () => JSON.stringify(activeCase.value)], ([view], [previousView]) => {
-  if (view === 'charts') void runChart(false);
   if (view === 'fortune') void refreshDailyFortune();
   if (view === 'tools') void refreshHomeFortunePreview();
   if (view === 'almanac' && (previousView !== 'almanac' || almanacMode.value === 'personal')) {
-    refreshAlmanac();
+    void refreshAlmanac();
     if (showAlmanacSearchModal.value) void refreshAlmanacSearch();
   }
 });
@@ -5696,7 +5061,6 @@ async function openRecord(record: HistoryRecordEntry) {
   const profile = historyReadingProfile(record);
   try {
     if (record.kind === 'almanac') await ensureAlmanacRuntime();
-    if (record.kind === 'bazi' || record.relatedResults?.some((item) => item.kind === 'bazi')) await ensureBaziRuntime();
   } catch {
     showToast('记录所需数据加载失败，请检查网络后重试。');
     return;
@@ -5729,9 +5093,9 @@ async function openRecord(record: HistoryRecordEntry) {
   if (record.kind === 'almanac' && isAlmanac(record.result)) {
     const savedAlmanac = record.result as AlmanacData;
     const savedAlmanacTopic = almanacTopicOptions.find((item) => item.label === savedAlmanac.topicLabel)?.value
-      || getDefaultAlmanacPurpose(savedAlmanac.topic);
+      || getDefaultAlmanacPurpose((savedAlmanac as any).topic);
     settings.almanacTopic = savedAlmanacTopic;
-    almanacMonth.value = savedAlmanac.startDate.slice(0, 7);
+    almanacMonth.value = ((savedAlmanac as any).startDate || savedAlmanac.days?.[0]?.date || almanacToday).slice(0, 7);
     almanacMode.value = savedAlmanac.participants.length ? 'personal' : 'general';
     almanacMonthFilter.value = savedAlmanac.participants.length ? savedAlmanacTopic : 'all';
     almanacResult.value = null;
@@ -5821,200 +5185,27 @@ async function openRecord(record: HistoryRecordEntry) {
   aiError.value = restoredHistoryInterpretationError(record);
 }
 
-function isMeihua(result: ReadingResult): result is MeihuaData { return 'mainHexagram' in result; }
-function isLiuyao(result: ReadingResult): result is LiuyaoData { return 'yaoArray' in result; }
 function isSsgw(result: ReadingResult): result is SsgwData { return 'poem' in result && 'number' in result; }
-function isXiaoliuren(result: ReadingResult): result is XiaoliurenData { return 'primary' in result && 'palaceOrder' in result; }
-function isJinkoujue(result: ReadingResult): result is JinkoujueData { return 'positions' in result && 'mainLine' in result; }
-function isQimen(result: ReadingResult): result is QimenData { return 'jiuGongGe' in result; }
-function isLiuren(result: ReadingResult): result is LiurenData { return 'threeTransmissions' in result; }
-function isTaiyi(result: ReadingResult): result is TaiyiResult { return 'taiyiPalace' in result && 'sixteenGods' in result; }
-function taiyiReadingScopeLabel(result: TaiyiResult) { return ({ year: '年计', month: '月计', day: '日计', hour: '时计' })[result.scope]; }
 function isChartReading(kind: DivinationKind): kind is ChartKind { return kind === 'bazi' || kind === 'ziwei' || kind === 'astrolabe' || kind === 'qizheng'; }
 function isAlmanac(result: ReadingResult): result is AlmanacData { return 'days' in result && 'topicLabel' in result; }
-function isBazi(result: ReadingResult): result is BaziChartResult { return 'pillars' in result && 'dayMaster' in result; }
-function isAstrolabe(result: ReadingResult): result is AstrolabeData { return 'planets' in result && 'angles' in result; }
-function isZiwei(result: ReadingResult): result is ZiweiChartData { return 'payload' in result && 'palaces' in result.payload; }
-function isQizheng(result: ReadingResult): result is QizhengChartData { return 'kind' in result && result.kind === 'qizheng' && 'stars' in result && 'twelvePalaces' in result; }
-
-function formatBaziRelations(result: BaziChartResult) {
-  return [
-    ...result.pillarRelations.fuxin,
-    ...result.pillarRelations.fanyin,
-    ...result.pillarRelations.xingChong,
-  ].join(' · ') || '原局未见主要伏吟、反吟及合冲刑害破';
+function isBazi(result: ReadingResult): result is BaziChartResult {
+  return ('pillars' in result && 'dayMaster' in result)
+    || Boolean(result?.chart?.pillars)
+    || result?.v2Result?.method === 'bazi';
 }
-
-function formatBaziSeasonStatus(result: BaziChartResult) {
-  return ['木', '火', '土', '金', '水']
-    .map((element) => result.wuxingSeasonStatus[element] ? `${element}${result.wuxingSeasonStatus[element]}` : '')
-    .filter(Boolean)
-    .join(' · ');
+function isAstrolabe(result: ReadingResult): result is AstrolabeData {
+  return ('planets' in result && 'angles' in result)
+    || result?.v2Result?.method === 'astrolabe';
 }
-
-function baziElementClass(value: string) {
-  return `is-${baziStemElements[value] || baziBranchElements[value] || baziWuxingElements[value] || 'neutral'}`;
+function isZiwei(result: ReadingResult): result is ZiweiChartData {
+  return ('payload' in result && 'palaces' in result.payload)
+    || Boolean(result?.natal?.palaces)
+    || Array.isArray(result?.candidates)
+    || result?.v2Result?.method === 'ziwei';
 }
-
-function visibleBaziShensha(result: BaziChartResult, key: keyof BaziChartResult['pillars']) {
-  return filterCommonBaziShensha(result.shensha[key], commonBaziShensha);
-}
-
-function astroAscendant(result: AstrolabeData) {
-  return result.angles.find((point) => point.name.toLowerCase().includes('asc') || point.label.includes('上升')) || result.houses.find((point) => point.house === 1);
-}
-
-function astroPolar(longitude: number, radius: number, result: AstrolabeData) {
-  const ascendant = astroAscendant(result)?.longitude ?? 0;
-  const angle = ((ascendant - longitude + 180) * Math.PI) / 180;
-  return { x: 250 + radius * Math.cos(angle), y: 250 + radius * Math.sin(angle) };
-}
-
-function astroSignPosition(index: number, result: AstrolabeData) {
-  return astroPolar(index * 30 + 15, 214, result);
-}
-
-function astroHouseMidLongitude(index: number, result: AstrolabeData) {
-  const current = result.houses[index]?.longitude ?? index * 30;
-  const next = result.houses[(index + 1) % result.houses.length]?.longitude ?? current + 30;
-  const span = (next - current + 360) % 360 || 30;
-  return (current + span / 2) % 360;
-}
-
-function astroPointSymbol(point: AstrolabePoint) {
-  return astroPlanetSymbols[point.name] || astroPlanetSymbols[point.label] || astroPlanetSymbols[point.name.replace(/\s+/g, '')] || '•';
-}
-
-function astroAxisLabel(point: AstrolabePoint) {
-  const key = `${point.name} ${point.label}`.toLowerCase();
-  if (key.includes('asc') || point.label.includes('上升')) return 'ASC';
-  if (key.includes('desc') || point.label.includes('下降')) return 'DSC';
-  if (key.includes('mc') || point.label.includes('天顶')) return 'MC';
-  if (key.includes('ic') || point.label.includes('天底')) return 'IC';
-  return point.label;
-}
-
-function astroAngleByAxis(result: AstrolabeData, axis: 'ASC' | 'MC') {
-  return result.angles.find((point) => astroAxisLabel(point) === axis);
-}
-
-function astroDegreeText(point: AstrolabePoint) {
-  const formatted = point.formatted?.trim() || '';
-  if (!formatted) return '';
-  return formatted.replace(point.sign, '').replace(/^[\s·・,，:：-]+/, '').trim();
-}
-
-function astroPointPosition(point: AstrolabePoint, includeHouse = true) {
-  const degree = astroDegreeText(point);
-  const signPosition = `${point.sign}${degree ? ` ${degree}` : ''}`;
-  return includeHouse && point.house ? `${signPosition} · 第${point.house}宫` : signPosition;
-}
-
-function astroPointDetail(point: AstrolabePoint, includeHouse = true) {
-  const degree = astroDegreeText(point);
-  return includeHouse && point.house ? `${degree} · 第${point.house}宫` : degree;
-}
-
-function astroOverviewPoints(result: AstrolabeData) {
-  const entries: Array<AstroOverviewItem | null> = [
-    astroPointByBody(result, 'Sun') ? { key: 'sun', label: '太阳', meaning: '核心自我', symbol: '☉', point: astroPointByBody(result, 'Sun')! } : null,
-    astroPointByBody(result, 'Moon') ? { key: 'moon', label: '月亮', meaning: '情绪需求', symbol: '☽', point: astroPointByBody(result, 'Moon')! } : null,
-    astroAngleByAxis(result, 'ASC') ? { key: 'asc', label: '上升', meaning: '外在表现', symbol: 'ASC', point: astroAngleByAxis(result, 'ASC')! } : null,
-    astroAngleByAxis(result, 'MC') ? { key: 'mc', label: '天顶', meaning: '事业方向', symbol: 'MC', point: astroAngleByAxis(result, 'MC')! } : null,
-  ];
-  return entries.filter((item): item is AstroOverviewItem => Boolean(item));
-}
-
-function astroCoreFacts(result: AstrolabeData) {
-  return astroOverviewPoints(result).map((item) => ({
-    key: item.key,
-    symbol: item.symbol,
-    label: item.meaning,
-    value: `${item.label} · ${item.point.sign}`,
-    detail: astroPointDetail(item.point, item.key === 'sun' || item.key === 'moon'),
-  }));
-}
-
-function astroSupportingPlanets(result: AstrolabeData) {
-  const definitions = [
-    { body: 'Mercury', meaning: '思考沟通' },
-    { body: 'Venus', meaning: '关系审美' },
-    { body: 'Mars', meaning: '行动方式' },
-    { body: 'Jupiter', meaning: '成长方式' },
-    { body: 'Saturn', meaning: '责任课题' },
-  ];
-  return definitions.flatMap(({ body, meaning }) => {
-    const point = astroPointByBody(result, body);
-    return point ? [{ point, meaning }] : [];
-  });
-}
-
-function astroAspectBodyLabel(result: AstrolabeData, body: string) {
-  return astroPointByBody(result, body)?.label || body;
-}
-
-function astroChartPlanets(result: AstrolabeData) {
-  const allowed = ['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto', 'chiron', 'northnode', 'southnode', '太阳', '月亮', '水星', '金星', '火星', '木星', '土星', '天王星', '海王星', '冥王星', '凯龙星', '北交点', '南交点'];
-  return result.planets.filter((point) => allowed.includes(point.name.replace(/\s+/g, '').toLowerCase()) || allowed.includes(point.label.replace(/\s+/g, '').toLowerCase()));
-}
-
-function astroPointByBody(result: AstrolabeData, body: string) {
-  const normalized = body.replace(/\s+/g, '').toLowerCase();
-  return astroChartPlanets(result).find((point) => {
-    const candidates = [point.name, point.label].map((value) => value.replace(/\s+/g, '').toLowerCase());
-    if (candidates.includes(normalized)) return true;
-    return Object.values(astroMajorBodyAliases).some((aliases) => aliases.map((value) => value.replace(/\s+/g, '').toLowerCase()).includes(normalized) && aliases.some((alias) => candidates.includes(alias.replace(/\s+/g, '').toLowerCase())));
-  });
-}
-
-function astroMajorAspects(result: AstrolabeData) {
-  return result.aspects.filter((aspect) => Object.prototype.hasOwnProperty.call(astroAspectColors, aspect.type) && astroPointByBody(result, aspect.body1) && astroPointByBody(result, aspect.body2)).slice(0, 16);
-}
-
-function astroAspectLine(aspect: AstrolabeAspect, result: AstrolabeData) {
-  const point1 = astroPointByBody(result, aspect.body1);
-  const point2 = astroPointByBody(result, aspect.body2);
-  if (!point1 || !point2) return null;
-  return { from: astroPolar(point1.longitude, 108, result), to: astroPolar(point2.longitude, 108, result) };
-}
-
-function astroAspectColor(type: string) { return astroAspectColors[type] || '#a58fb7'; }
-function astroAspectDash(type: string) { return type === '六合' || type === '刑相' ? '4 4' : undefined; }
-function astroPlanetRadius(index: number) { return 168 + (index % 3) * 17; }
-
-function ziweiGridStyle(index: number) {
-  const slots = [0, 1, 2, 3, 7, 11, 15, 14, 13, 12, 8, 4];
-  const slot = slots[index] ?? index;
-  return { gridColumn: String((slot % 4) + 1), gridRow: String(Math.floor(slot / 4) + 1) };
-}
-
-function ziweiPalaceCenter(index: number) {
-  const slots = [0, 1, 2, 3, 7, 11, 15, 14, 13, 12, 8, 4];
-  const slot = slots[index] ?? index;
-  return { x: ((slot % 4) + 0.5) * 25, y: (Math.floor(slot / 4) + 0.5) * 25 };
-}
-
-function ziweiSanfangIndexes(result: ZiweiChartData) {
-  const palaces = result.payload.palaces;
-  const target = palaces.find((palace) => palace.index === selectedZiweiPalaceIndex.value)
-    || palaces.find((palace) => palace.is_original_palace)
-    || palaces[0];
-  if (!target) return { triangle: [], opposite: null as number | null };
-  const availableIndexes = new Set(palaces.map((palace) => palace.index));
-  const surrounding = (target.surrounded_palace_indexes || []).filter((index) => index !== target.opposite_palace_index && availableIndexes.has(index));
-  const fallback = [target.index + 4, target.index + 8].map((index) => index % 12).filter((index) => availableIndexes.has(index));
-  const triangle = [target.index, ...(surrounding.length >= 2 ? surrounding : fallback)].filter((index, position, indexes) => indexes.indexOf(index) === position).slice(0, 3);
-  return { triangle, opposite: availableIndexes.has(target.opposite_palace_index) ? target.opposite_palace_index : null };
-}
-
-function ziweiSanfangPoints(result: ZiweiChartData) {
-  return ziweiSanfangIndexes(result).triangle.map((index) => ziweiPalaceCenter(index));
-}
-
-function ziweiOppositeLine(result: ZiweiChartData) {
-  const relation = ziweiSanfangIndexes(result);
-  if (relation.triangle.length === 0 || relation.opposite === null) return null;
-  return { from: ziweiPalaceCenter(relation.triangle[0]), to: ziweiPalaceCenter(relation.opposite) };
+function isQizheng(result: ReadingResult): result is QizhengChartData {
+  return ('kind' in result && result.kind === 'qizheng' && 'stars' in result && 'twelvePalaces' in result)
+    || result?.v2Result?.method === 'qizheng';
 }
 </script>
 
@@ -6082,8 +5273,8 @@ function ziweiOppositeLine(result: ZiweiChartData) {
 
       <button v-if="activeView === 'tools' && homeState === 'default'" class="mobile-home-fortune-strip" type="button" :aria-label="`查看${fortuneEntryLabel}`" @click="openTodayFortune">
         <span class="mobile-home-fortune-mark"><Sun :size="15" /></span>
-        <span class="mobile-home-fortune-copy"><small>{{ fortuneEntryLabel }}</small><strong>{{ homeFortunePreview?.previewText || '正在加载' }}</strong></span>
-        <span v-if="homeFortunePreview" class="mobile-home-fortune-color" :style="{ backgroundColor: homeFortunePreview.reference.colors[0].hex }" :title="homeFortunePreview.reference.colors[0].name"></span>
+        <span class="mobile-home-fortune-copy"><small>{{ fortuneEntryLabel }}</small><strong>{{ homeFortunePreview?.summary || homeFortunePreview?.title || '正在加载' }}</strong></span>
+        <span v-if="homeFortunePreview" class="mobile-home-fortune-color" :title="homeFortunePreview.luckyElements.colors[0] || homeFortunePreview.reference.element">{{ homeFortunePreview.reference.itemSymbol }}</span>
         <ChevronRight :size="15" />
       </button>
 
@@ -6241,7 +5432,7 @@ function ziweiOppositeLine(result: ZiweiChartData) {
                 </div>
                 <div class="almanac-header-actions">
                   <CaseMultiSelect
-                    v-if="almanacMode === 'personal'"
+                    v-if="!showAlmanacAstro && almanacMode === 'personal'"
                     :cases="selectableCaseProfiles"
                     :model-value="almanacCaseIds"
                     :required-ids="activeGlobalCaseId ? [activeGlobalCaseId] : []"
@@ -6253,11 +5444,14 @@ function ziweiOppositeLine(result: ZiweiChartData) {
                   />
                   <button type="button" class="almanac-pick-button" aria-haspopup="dialog" aria-label="打开择日" @click="openAlmanacSearch">择</button>
                   <button type="button" class="almanac-today-button" aria-label="回到今天" @click="showCurrentAlmanacMonth">今</button>
+                  <button type="button" class="almanac-today-button" :aria-pressed="showAlmanacAstro" aria-label="切换天文历算" @click="showAlmanacAstro = !showAlmanacAstro">{{ showAlmanacAstro ? '日历' : '历算' }}</button>
                 </div>
               </div>
             </template>
 
           <UiWorkspaceSurface as="article" class="almanac-immersive-card">
+          <V2CalendarAstroView v-if="showAlmanacAstro" :selected-date="selectedAlmanacDate" :active-birth="activeCase" />
+          <template v-else>
 
           <section ref="almanacCalendarPanel" class="almanac-calendar-panel">
             <UiNotice v-if="almanacError" class="almanac-error-row" tone="error" compact>
@@ -6352,6 +5546,7 @@ function ziweiOppositeLine(result: ZiweiChartData) {
               </section>
 
             </section>
+          </template>
           </template>
 
           </UiWorkspaceSurface>
@@ -6450,22 +5645,15 @@ function ziweiOppositeLine(result: ZiweiChartData) {
             </UiWorkspaceSurface>
           </UiPageShell>
 
-          <UiToolPage v-else class="screen charts-screen" toolbar-label="排盘类型" toolbar-class="chart-toolbar">
-            <template #toolbar-primary>
-              <UiSegmentedControl class="chart-mode-tabs ui-tool-tabs" :model-value="chartKind" :items="chartKindTabs" label="排盘类型" compact @update:model-value="chooseChart($event as ChartKind)" />
-            </template>
-            <template v-if="chartKind === 'bazi'" #toolbar-secondary>
-              <div ref="baziColumnSettingsRef" class="chart-column-settings">
-                <button type="button" class="chart-column-settings-trigger" :class="{ active: showBaziColumnSettings }" :aria-expanded="showBaziColumnSettings" aria-haspopup="menu" aria-label="设置传统盘显示栏目" title="设置传统盘显示栏目" @click.stop="showBaziColumnSettings = !showBaziColumnSettings"><Settings :size="16" /></button>
-                <div v-if="showBaziColumnSettings" class="chart-column-settings-menu" role="menu" aria-label="传统盘显示栏目">
-                  <strong>显示栏目</strong>
-                  <button v-for="item in baziFortuneColumnOptions" :key="item.key" type="button" role="menuitemcheckbox" :aria-checked="baziFortuneColumnVisibility[item.key]" @click="toggleBaziFortuneColumn(item.key)"><span>{{ item.label }}</span><Check v-if="baziFortuneColumnVisibility[item.key]" :size="15" /></button>
-                </div>
-              </div>
-            </template>
-            <UiNotice v-if="chartError" class="chart-notice" tone="error" compact>{{ chartError }}</UiNotice>
-            <UiEmptyState v-if="!chartResult && chartLoading" class="chart-empty" title="正在生成传统盘面" description="请稍候" busy compact><template #icon><Moon :size="22" /></template></UiEmptyState>
-          </UiToolPage>
+          <UiPageShell v-else class="screen charts-screen">
+            <V2ChartWorkbench :birth="activeCase" :initial-tab="chartKind" :display-level="appPreferences.displayLevel" @ask-ai="handleWorkbenchAskAi" />
+            <div v-if="aiAnswer || aiError || isInterpreting" class="ai-reading-card">
+              <div class="ai-reading-title"><Sparkles :size="15" /><strong>AI 解读</strong></div>
+              <p v-if="isInterpreting" class="ai-typing">正在观象……</p>
+              <template v-else-if="aiError"><p class="ai-error">{{ aiError }}</p><AiPromptFallback v-if="lastAiRequest" :request="lastAiRequest" @retry="retryLastInterpretation" /></template>
+              <template v-else><ChatMarkdown :content="aiAnswer" /><AiReadingActions :content="aiAnswer" title="排盘解读" /></template>
+            </div>
+          </UiPageShell>
         </template>
 
         <CompatibilityView
@@ -6496,6 +5684,28 @@ function ziweiOppositeLine(result: ZiweiChartData) {
                 </div>
                 <div class="birth-picker-control birth-picker-datetime"><span>出生日期与时间</span><button id="new-case-date" type="button" class="birth-picker-trigger" aria-label="选择出生日期与时间" :aria-invalid="caseError.includes('日期') || caseError.includes('时间') || undefined" :aria-describedby="caseError.includes('日期') || caseError.includes('时间') ? 'new-case-error' : undefined" @click="openBirthPicker('date', 'create')"><CalendarDays :size="16" /><strong>{{ birthPickerFieldValue('date', newCaseDraft) }}</strong><ChevronRight :size="15" /></button></div>
                 <div class="birth-picker-control birth-picker-region"><span>出生地区（选填）</span><button id="new-case-region" type="button" class="birth-picker-trigger" aria-label="选择出生地区，不选则按北京时间" :aria-invalid="caseError.includes('地区') || undefined" :aria-describedby="caseError.includes('地区') ? 'new-case-error' : undefined" @click="openBirthPicker('region', 'create')"><MapPin :size="16" /><strong>{{ newCaseRegionConfirmed ? birthPickerFieldValue('region', newCaseDraft) : '不选则按北京时间' }}</strong><ChevronRight :size="15" /></button></div>
+                <div class="case-binary-fields">
+                  <UiSelect label="时间精度" :model-value="newCaseDraft.clockKind || 'exact'" @update:model-value="newCaseDraft.clockKind = $event as CaseProfile['clockKind']">
+                    <option value="exact">精确时间</option>
+                    <option value="shichen">仅知时辰</option>
+                    <option value="unknown">时辰未知</option>
+                    <option value="range">时间区间</option>
+                  </UiSelect>
+                  <UiSelect v-if="newCaseDraft.clockKind === 'shichen'" label="出生时辰" :model-value="String(newCaseDraft.shichenIndex ?? 0)" @update:model-value="newCaseDraft.shichenIndex = Number($event)">
+                    <option v-for="(label, idx) in ['早子时', '丑时', '寅时', '卯时', '辰时', '巳时', '午时', '未时', '申时', '酉时', '戌时', '亥时', '晚子时']" :key="label" :value="idx">{{ label }}</option>
+                  </UiSelect>
+                  <label v-if="isChinaDstYear(newCaseDraft.date)" class="onboarding-consent"><input v-model="newCaseDraft.applyChinaDst" type="checkbox" /><span>夏令时校正</span></label>
+                </div>
+                <div v-if="newCaseDraft.clockKind === 'range'" class="case-binary-fields">
+                  <UiTextField v-model="newCaseDraft.rangeStart" label="起始时间" placeholder="例如 12:00" />
+                  <UiTextField v-model="newCaseDraft.rangeEnd" label="结束时间" placeholder="例如 14:00" />
+                </div>
+                <details class="case-reverse-fold" style="grid-column: 1 / -1; margin-top: 4px;">
+                  <summary style="cursor: pointer; font-size: var(--ds-text-xs); color: var(--ds-text-secondary);">由四柱反推生辰（只知道八字干支时使用）</summary>
+                  <div style="margin-top: 10px;">
+                    <V2BaziReverseView compact @apply-range="applyReversedRangeToDraft" />
+                  </div>
+                </details>
               </div>
               <div v-if="newCaseCalendar" class="birth-calendar"><div><small>公历</small><strong>{{ newCaseCalendar.solar }}</strong></div><div><small>农历</small><strong>{{ newCaseCalendar.lunar }}</strong></div><div><small>干支</small><strong>{{ newCaseCalendar.ganzhi }}</strong></div><div><small>节气 / 时辰</small><strong>{{ newCaseCalendar.jieqi }} · {{ newCaseCalendar.shichen }}</strong></div></div>
               <div v-if="newCaseCalendar?.trueSolar" class="solar-details"><div><small>真太阳时</small><strong>{{ newCaseCalendar.trueSolar.correctedDateTime }}</strong></div><div><small>校正时辰</small><strong>{{ newCaseCalendar.trueSolar.shichen }}</strong></div><div><small>总修正</small><strong>{{ newCaseCalendar.trueSolar.totalCorrectionMinutes.toFixed(1) }} 分钟</strong></div></div>
@@ -6622,196 +5832,15 @@ function ziweiOppositeLine(result: ZiweiChartData) {
                 <p class="preference-active-note">{{ castingPreferenceOptions.find((item) => item.value === appPreferences.castingPreference)?.description }}</p>
               </div>
             </section>
+
+            <section v-if="appPreferences.displayLevel === 'master'" class="preference-section">
+              <V2RulesSettings />
+            </section>
           </div>
         </UiPageShell>
-
-        <section v-if="activeView === 'charts' && displayResult" class="result-area ui-page" :class="{ 'display-basic': appPreferences.displayLevel === 'basic', 'display-beginner': appPreferences.displayLevel === 'beginner', 'is-bazi-result': isBazi(displayResult), 'is-ziwei-result': isZiwei(displayResult), 'is-qizheng-result': isQizheng(displayResult), 'ui-page--mobile-immersive': isBazi(displayResult) || isZiwei(displayResult) || isQizheng(displayResult) }">
-          <div class="result-card traditional-result-card" :class="{ 'display-beginner': appPreferences.displayLevel === 'beginner' }">
-            <div v-if="isMeihua(displayResult)" class="result-feature"><div class="result-emblem">{{ displayResult.mainHexagram.symbol }}<small>主卦</small></div><div class="result-copy"><span>{{ displayResult.mainHexagram.upper }} · {{ displayResult.mainHexagram.lower }}</span><h3>{{ displayResult.mainHexagram.name }}<b v-if="displayResult.changedHexagram"> → {{ displayResult.changedHexagram.name }}</b></h3><p>{{ displayResult.mainHexagram.description }}</p></div></div>
-            <div v-else-if="isLiuyao(displayResult)" class="result-feature"><div class="result-copy"><span>{{ displayResult.palace.name }} · {{ displayResult.palaceStage }}</span><h3>{{ displayResult.originalName }}<b v-if="displayResult.changedName"> → {{ displayResult.changedName }}</b></h3><p>{{ displayResult.specialAdvice || '世应与动爻信息已纳入本次排盘。' }}</p></div><div class="yao-lines"><i v-for="yao in displayResult.yaosDetail" :key="yao.position" :class="{ broken: yao.yaoType === '阴', changing: yao.isChanging }"></i></div></div>
-            <div v-else-if="isSsgw(displayResult)" class="result-feature"><div class="sign-number"><small>第</small><strong>{{ displayResult.number }}</strong><small>签</small></div><div class="result-copy"><span>三山国王 · 灵签</span><h3>{{ displayResult.title }}</h3><p>{{ displayResult.poem }}</p></div></div>
-            <div v-else-if="isXiaoliuren(displayResult)" class="result-feature column-feature"><div class="primary-reading"><span>本课主象</span><strong>{{ displayResult.primary.name }}</strong><p>{{ displayResult.primary.verse }}</p></div><div class="sequence-list"><div v-for="item in [displayResult.sequence.month, displayResult.sequence.day, displayResult.sequence.hour]" :key="item.name + item.index"><small>{{ item === displayResult.sequence.month ? '月' : item === displayResult.sequence.day ? '日' : '时' }}</small><strong>{{ item.name }}</strong></div></div></div>
-            <div v-else-if="isJinkoujue(displayResult)" class="result-feature column-feature"><div class="result-copy"><span>{{ displayResult.methodLabel }} · {{ displayResult.dayNight }}</span><h3>{{ displayResult.mainLine }}</h3><p>{{ displayResult.summary }}</p></div><div class="position-grid"><div v-for="position in [displayResult.positions.diFen, displayResult.positions.jiangShen, displayResult.positions.guiShen, displayResult.positions.renYuan]" :key="position.name"><small>{{ position.name }}</small><strong>{{ position.god || position.stem || position.branch }}</strong><span>{{ position.element }}</span></div></div></div>
-            <div v-else-if="isQimen(displayResult)" class="qimen-result"><div class="qimen-meta"><strong>{{ displayResult.isYangDun ? '阳遁' : '阴遁' }}{{ displayResult.juShu }}局</strong><span>值符 {{ displayResult.zhiFu }} · 值使 {{ displayResult.zhiShi }}</span></div><div class="qimen-grid"><div v-for="palace in displayResult.jiuGongGe" :key="palace.gong" class="qimen-palace"><small>{{ palace.name }} · {{ palace.direction }}</small><strong>{{ palace.renPan.door }}</strong><span>{{ palace.tianPan.star }} · {{ palace.shenPan.god }}</span></div></div><div class="tag-list"><span v-for="tag in (displayResult.patternTags || []).slice(0, 6)" :key="tag">{{ tag }}</span></div></div>
-            <div v-else-if="isLiuren(displayResult)" class="liuren-result"><div class="transmission-row"><div v-for="item in displayResult.threeTransmissions" :key="item.stage"><small>{{ item.stage }}</small><strong>{{ item.branch }}</strong><span>{{ item.god }}</span></div></div><p>{{ displayResult.transmissionSummary || displayResult.lessonSummary }}</p></div>
-            <div v-else-if="isTaiyi(displayResult)" class="taiyi-result"><div class="taiyi-result-head"><strong>{{ displayResult.ganZhi }}{{ taiyiReadingScopeLabel(displayResult) }} · {{ displayResult.yinYang }}{{ displayResult.bureau }}局</strong><span>太乙 {{ displayResult.taiyiPosition }} · 文昌 {{ displayResult.wenChangPosition }} · 始击 {{ displayResult.shiJiPosition }}</span></div><div class="transmission-row"><div><small>主算</small><strong>{{ displayResult.lordCount }}</strong><span>将 {{ displayResult.lordGeneral }}/{{ displayResult.lordAssistant }}宫</span></div><div><small>客算</small><strong>{{ displayResult.guestCount }}</strong><span>将 {{ displayResult.guestGeneral }}/{{ displayResult.guestAssistant }}宫</span></div><div><small>定算</small><strong>{{ displayResult.setCount }}</strong><span>将 {{ displayResult.setGeneral }}/{{ displayResult.setAssistant }}宫</span></div></div></div>
-            <div v-else-if="isAlmanac(displayResult)" class="almanac-result"><div v-for="day in displayResult.days.slice(0, 4)" :key="day.date" class="day-card"><small>{{ day.weekday }} · {{ day.lunarDate }}</small><strong>{{ day.date.slice(5) }}</strong><span>{{ day.dayOfficer }} · {{ day.twelveStar }}</span><em>{{ day.highlights[0] || day.recommends[0] || '宜结合当天安排判断' }}</em></div></div>
-            <div v-else-if="isBazi(displayResult)" class="bazi-result">
-              <section class="bazi-overview" aria-label="命局概览">
-                <header class="bazi-overview-head">
-                  <div class="bazi-overview-identity"><strong>{{ displayResult.gender === 'male' ? '男命' : '女命' }} · {{ displayResult.dayMaster.gan }}日主</strong><span>{{ displayResult.dayMaster.yinYang }}{{ displayResult.dayMaster.element }} · 命卦{{ displayResult.mingGua.gua }} · {{ displayResult.mingGua.eastWest }}</span></div>
-                  <div class="bazi-overview-calendar"><strong>{{ displayResult.solarDate.year }}年{{ displayResult.solarDate.month }}月{{ displayResult.solarDate.day }}日 · {{ displayResult.timeInfo.name }}</strong><span>农历{{ displayResult.lunarDate.monthName }}{{ displayResult.lunarDate.dayName }} · {{ displayResult.timeInfo.range }} · {{ displayResult.seasonInfo.currentJieqi }}后{{ displayResult.seasonInfo.daysSincePrev }}日</span></div>
-                  <div class="bazi-overview-keyfacts"><span>旺衰 <b>{{ displayResult.analysis.dayMasterStrength.status }}</b></span><span>格局 <b>{{ displayResult.analysis.mingGe.pattern }}</b></span><span>喜用 <b>{{ formatBaziUsefulElements(displayResult.analysis.usefulGod) }}</b></span></div>
-                </header>
-              </section>
-              <div class="bazi-table bazi-extended-table" :style="baziTraditionalTableStyle" aria-label="命式与当前岁运">
-                <div class="bazi-row bazi-row-label"><span>盘柱</span><strong v-for="column in visibleBaziTraditionalColumns" :key="column.key" class="bazi-column-heading" :class="{ 'is-fortune-start': column.key === firstVisibleBaziFortuneColumnKey }"><span>{{ column.label }}</span></strong></div>
-                <div class="bazi-row bazi-row-pillar"><span>干支</span><strong v-for="column in visibleBaziTraditionalColumns" :key="column.key" class="bazi-pillar-cell" :class="{ 'is-fortune-start': column.key === firstVisibleBaziFortuneColumnKey }"><small>{{ column.tenGod }}</small><span v-if="column.gan && column.zhi" class="bazi-pillar-ganzhi"><b class="bazi-wuxing" :class="baziElementClass(column.gan)">{{ column.gan }}</b><b class="bazi-wuxing" :class="baziElementClass(column.zhi)">{{ column.zhi }}</b></span><span v-else class="bazi-current-empty">—</span></strong></div>
-                <div class="bazi-row bazi-row-detail bazi-row-hidden-stems"><span>藏干</span><strong v-for="column in visibleBaziTraditionalColumns" :key="column.key" class="bazi-stacked-values" :class="{ 'is-fortune-start': column.key === firstVisibleBaziFortuneColumnKey }"><template v-if="column.hiddenPairs.length"><span v-for="(pair, index) in column.hiddenPairs" :key="`${column.key}-${pair.stem}-${index}`" class="bazi-hidden-pair"><b class="bazi-wuxing" :class="baziElementClass(pair.stem)">{{ pair.stem }}</b><em>{{ pair.tenGod }}</em></span></template><em v-else>—</em></strong></div>
-                <div class="bazi-row bazi-row-detail"><span>纳音</span><strong v-for="column in visibleBaziTraditionalColumns" :key="column.key" :class="{ 'is-fortune-start': column.key === firstVisibleBaziFortuneColumnKey }"><span class="bazi-wuxing bazi-nayin-value" :class="baziElementClass(column.nayinElement)">{{ column.nayin }}</span></strong></div>
-                <div class="bazi-row bazi-row-detail"><span>长生</span><strong v-for="column in visibleBaziTraditionalColumns" :key="column.key" :class="{ 'is-fortune-start': column.key === firstVisibleBaziFortuneColumnKey }">{{ column.lifeStage }}</strong></div>
-                <div class="bazi-row bazi-row-detail"><span>自坐</span><strong v-for="column in visibleBaziTraditionalColumns" :key="column.key" :class="{ 'is-fortune-start': column.key === firstVisibleBaziFortuneColumnKey }">{{ column.ziZuo }}</strong></div>
-                <div class="bazi-row bazi-row-detail"><span>空亡</span><strong v-for="column in visibleBaziTraditionalColumns" :key="column.key" :class="{ 'is-fortune-start': column.key === firstVisibleBaziFortuneColumnKey }">{{ column.kongWang.join(' ') || '—' }}</strong></div>
-                <div class="bazi-row bazi-row-shensha"><span>神煞</span><strong v-for="column in visibleBaziTraditionalColumns" :key="column.key" class="bazi-stacked-values" :class="{ 'is-fortune-start': column.key === firstVisibleBaziFortuneColumnKey }" :title="column.shensha.join('、')"><template v-if="column.shensha.length"><span v-for="(name, index) in column.shensha" :key="`${column.key}-${name}-${index}`">{{ name }}</span></template><em v-else>—</em></strong></div>
-              </div>
-              <section class="bazi-overview-content bazi-analysis-section" aria-label="命局分析">
-                  <dl class="bazi-extra-list">
-                    <div><dt>原局关系</dt><dd>{{ formatBaziRelations(displayResult) }}</dd></div>
-                    <div><dt>五行旺相</dt><dd>{{ formatBaziSeasonStatus(displayResult) }} · 司令{{ displayResult.monthCommander || '—' }}</dd></div>
-                    <div><dt>命卦</dt><dd>{{ displayResult.mingGua.gua }} · {{ displayResult.mingGua.star }} · {{ displayResult.mingGua.element }} · {{ displayResult.mingGua.eastWest }}</dd></div>
-                    <div><dt>节令交接</dt><dd>当前{{ displayResult.seasonInfo.currentJieqi }}<template v-if="displayResult.seasonInfo.daysSincePrev !== undefined">后 {{ displayResult.seasonInfo.daysSincePrev }} 日</template> · 距{{ displayResult.seasonInfo.nextJieqi }}<template v-if="displayResult.seasonInfo.daysToNext !== undefined"> {{ displayResult.seasonInfo.daysToNext }} 日</template></dd></div>
-                    <div :class="{ 'is-attention': displayResult.timing?.evidence.status === '存在时间记录边界' }"><dt>定盘时间</dt><dd>{{ formatBaziTimingBasis(displayResult) }}</dd></div>
-                    <div><dt>岁运触发</dt><dd :title="selectedBaziFortuneTriggerSummary.join('；')">{{ selectedBaziFortuneTriggerSummary.join('；') || '未见当前规则列入的主要关系' }}</dd></div>
-                  </dl>
-                  <div class="bazi-positions"><span>命宫 <b>{{ displayResult.mingGong }}</b></span><span>身宫 <b>{{ displayResult.shenGong }}</b></span><span>胎元 <b>{{ displayResult.taiYuan }}</b></span><span>胎息 <b>{{ displayResult.taiXi }}</b></span></div>
-              </section>
-              <div class="bazi-fortune-board" @wheel.capture="handleBaziFortuneWheel">
-                <div class="luck-section">
-                <div class="subsection-title"><span>大运</span><small>{{ formatBaziStartInfo(displayResult.luckInfo.startInfo) }}</small><button class="bazi-fortune-today" type="button" title="回到今日岁运" aria-label="回到今日岁运" @click="returnBaziFortuneToToday">今</button></div>
-                <div class="luck-list"><button v-for="(cycle, index) in displayResult.luckInfo.cycles" :key="`${cycle.age}-${cycle.ganZhi}`" type="button" :class="{ active: selectedBaziCycleIndex === index }" @click="chooseBaziCycle(index)"><small>{{ cycle.age }}岁</small><span class="bazi-fortune-year">{{ cycle.startSolarTime ? cycle.startSolarTime.year : cycle.year }}</span><strong v-if="cycle.isXiaoyun">小运</strong><strong v-else class="bazi-fortune-ganzhi"><span><b class="bazi-wuxing" :class="baziElementClass(cycle.ganZhi.slice(0, 1))">{{ cycle.ganZhi.slice(0, 1) }}</b><em>{{ baziGanTenGodShort(cycle.ganZhi, displayResult.dayMaster.gan) }}</em></span><span><b class="bazi-wuxing" :class="baziElementClass(cycle.ganZhi.slice(1, 2))">{{ cycle.ganZhi.slice(1, 2) }}</b><em>{{ baziZhiTenGodShort(cycle.ganZhi, displayResult.dayMaster.gan) }}</em></span></strong></button></div>
-                </div>
-                <div v-if="selectedBaziYears.length" class="liunian-section">
-                  <div class="subsection-title"><span>流年</span><small v-if="selectedBaziYearInfo">{{ selectedBaziYearInfo.year }}年 · {{ selectedBaziYearInfo.age }}岁 · {{ selectedBaziYearInfo.tenGod }} / {{ selectedBaziYearInfo.tenGodZhi }}</small></div>
-                  <div class="liunian-list"><button v-for="year in selectedBaziYears" :key="year.year" type="button" :class="{ active: selectedBaziYear === year.year, current: year.year === currentFortuneYear }" @click="chooseBaziYear(year.year)"><small>{{ year.age }}岁</small><span class="bazi-fortune-year">{{ year.year }}</span><strong class="bazi-fortune-ganzhi"><span><b class="bazi-wuxing" :class="baziElementClass(year.ganZhi.slice(0, 1))">{{ year.ganZhi.slice(0, 1) }}</b><em>{{ shortBaziTenGod(year.tenGod) }}</em></span><span><b class="bazi-wuxing" :class="baziElementClass(year.ganZhi.slice(1, 2))">{{ year.ganZhi.slice(1, 2) }}</b><em>{{ shortBaziTenGod(year.tenGodZhi) }}</em></span></strong></button></div>
-                </div>
-                <div v-if="selectedBaziMonths.length" class="bazi-fortune-section">
-                  <div class="subsection-title"><span>流月</span><small v-if="selectedBaziMonthInfo">{{ selectedBaziMonthInfo.label }} · {{ selectedBaziMonthInfo.startDate.slice(0, 10) }}—{{ selectedBaziMonthInfo.endDate.slice(0, 10) }}</small></div>
-                  <div class="bazi-fortune-strip bazi-month-list"><button v-for="month in selectedBaziMonths" :key="month.month" type="button" :class="{ active: selectedBaziMonth === month.month }" @click="chooseBaziMonth(month.month)"><small>{{ month.startDate.slice(5, 10).replace('-', '.') }}</small><span class="bazi-fortune-period-label">{{ month.label.replace('月', '') }}</span><strong class="bazi-fortune-ganzhi"><span><b class="bazi-wuxing" :class="baziElementClass(month.ganZhi.slice(0, 1))">{{ month.ganZhi.slice(0, 1) }}</b><em>{{ baziGanTenGodShort(month.ganZhi, displayResult.dayMaster.gan) }}</em></span><span><b class="bazi-wuxing" :class="baziElementClass(month.ganZhi.slice(1, 2))">{{ month.ganZhi.slice(1, 2) }}</b><em>{{ baziZhiTenGodShort(month.ganZhi, displayResult.dayMaster.gan) }}</em></span></strong></button></div>
-                </div>
-                <div v-if="selectedBaziDays.length" class="bazi-fortune-section">
-                  <div class="subsection-title"><span>流日</span><small v-if="selectedBaziDayInfo">{{ selectedBaziDayInfo.date }} · {{ selectedBaziDayInfo.ganZhi }}</small></div>
-                  <div class="bazi-fortune-strip bazi-day-list"><button v-for="day in selectedBaziDays" :key="day.date" type="button" :class="{ active: selectedBaziDayIndex === day.selectionIndex }" @click="chooseBaziDay(day.selectionIndex)"><small>{{ Number(day.date.slice(8, 10)) }}</small><span class="bazi-fortune-period-label">{{ baziLunarDayLabel(day.date) }}</span><strong class="bazi-fortune-ganzhi"><span><b class="bazi-wuxing" :class="baziElementClass(day.ganZhi.slice(0, 1))">{{ day.ganZhi.slice(0, 1) }}</b><em>{{ baziGanTenGodShort(day.ganZhi, displayResult.dayMaster.gan) }}</em></span><span><b class="bazi-wuxing" :class="baziElementClass(day.ganZhi.slice(1, 2))">{{ day.ganZhi.slice(1, 2) }}</b><em>{{ baziZhiTenGodShort(day.ganZhi, displayResult.dayMaster.gan) }}</em></span></strong></button></div>
-                </div>
-                <div v-if="selectedBaziHours.length" class="bazi-fortune-section">
-                  <div class="subsection-title"><span>流时</span><small v-if="selectedBaziHourInfo">{{ formatBaziHourTimeRange(selectedBaziHourInfo.label) }} · {{ selectedBaziHourInfo.ganZhi }}</small></div>
-                  <div class="bazi-fortune-strip bazi-hour-list"><button v-for="(hour, index) in selectedBaziHours" :key="`${hour.label}-${hour.ganZhi}`" type="button" :class="{ active: selectedBaziHourIndex === index }" @click="selectedBaziHourIndex = index"><small>{{ formatBaziHourStartTime(hour.label) }}</small><span class="bazi-fortune-period-label">{{ formatBaziHourLabel(hour.label).replace('时', '') }}</span><strong class="bazi-fortune-ganzhi"><span><b class="bazi-wuxing" :class="baziElementClass(hour.ganZhi.slice(0, 1))">{{ hour.ganZhi.slice(0, 1) }}</b><em>{{ baziGanTenGodShort(hour.ganZhi, displayResult.dayMaster.gan) }}</em></span><span><b class="bazi-wuxing" :class="baziElementClass(hour.ganZhi.slice(1, 2))">{{ hour.ganZhi.slice(1, 2) }}</b><em>{{ baziZhiTenGodShort(hour.ganZhi, displayResult.dayMaster.gan) }}</em></span></strong></button></div>
-                </div>
-                <div class="bazi-fortune-actions">
-                  <UiButton variant="secondary" size="small" :disabled="isInterpreting || !selectedBaziCycle" @click="interpretSelectedBaziFortune('dayun')"><Sparkles :size="14" />解读大运</UiButton>
-                  <UiButton variant="secondary" size="small" :disabled="isInterpreting || !selectedBaziYear" @click="interpretSelectedBaziFortune('year')"><Sparkles :size="14" />解读流年</UiButton>
-                </div>
-              </div>
-              <div v-if="displayResult.warnings.length" class="chart-warnings"><span v-for="warning in displayResult.warnings" :key="warning">{{ warning }}</span></div>
-            </div>
-            <div v-else-if="isZiwei(displayResult)" class="ziwei-result">
-              <div ref="ziweiChartScrollRef" class="ziwei-chart-scroll">
-                <div class="ziwei-chart-grid">
-                  <div v-if="selectedZiweiPalace" class="ziwei-center">
-                    <div class="ziwei-center-intro">
-                      <div class="ziwei-center-profile">
-                        <strong>{{ displayResult.birth.name }} · {{ displayResult.payload.basic_info.gender }}</strong>
-                        <span>{{ displayResult.payload.basic_info.solar_date }} · {{ displayResult.payload.basic_info.birth_time_label }}</span>
-                        <small>{{ displayResult.payload.basic_info.lunar_date }}</small>
-                        <small>{{ displayResult.payload.basic_info.four_pillars?.year_pillar }} {{ displayResult.payload.basic_info.four_pillars?.month_pillar }} {{ displayResult.payload.basic_info.four_pillars?.day_pillar }} {{ displayResult.payload.basic_info.four_pillars?.hour_pillar }}</small>
-                        <em>{{ displayResult.payload.basic_info.five_elements_class }} · 命主{{ displayResult.payload.basic_info.soul }} · 身主{{ displayResult.payload.basic_info.body }}</em>
-                      </div>
-                      <div class="ziwei-center-scope">
-                        <div class="ziwei-scope-switcher"><button v-for="scope in ziweiScopeOptions" :key="scope.value" type="button" :class="{ active: selectedZiweiScope === scope.value }" @click="chooseZiweiScope(scope.value)">{{ scope.label }}</button></div>
-                        <div class="ziwei-active-fortune"><strong>{{ displayResult.payload.active_scope.label }}</strong><span v-if="displayResult.payload.active_scope.nominal_age">{{ displayResult.payload.active_scope.nominal_age }}岁</span><span v-if="displayResult.payload.active_scope.palace_name">{{ displayResult.payload.active_scope.palace_name }}</span><small v-if="displayResult.payload.active_scope.solar_date">{{ displayResult.payload.active_scope.solar_date }}</small></div>
-                      </div>
-                    </div>
-                    <div class="ziwei-center-periods" aria-label="大限"><i v-for="period in displayResult.decadalTimeline" :key="`${period.startAge}-${period.endAge}`" :class="{ active: displayResult.payload.active_scope.nominal_age >= period.startAge && displayResult.payload.active_scope.nominal_age <= period.endAge }"><b>{{ period.startAge }}—{{ period.endAge }}</b><small>{{ period.palaceName || period.label }}</small></i></div>
-                    <section class="ziwei-center-palace">
-                      <header><span>{{ displayResult.payload.active_scope.label }} · {{ selectedZiweiPalace.heavenly_stem }}{{ selectedZiweiPalace.earthly_branch }}</span><strong>{{ selectedZiweiPalace.name }}<i v-if="selectedZiweiPalace.dynamic_scope_name">{{ selectedZiweiPalace.dynamic_scope_name }}</i></strong><small><template v-if="selectedZiweiPalace.is_original_palace">来因宫 · </template><template v-if="selectedZiweiPalace.is_body_palace">身宫 · </template>{{ selectedZiweiPalace.decadal_range[0] }}—{{ selectedZiweiPalace.decadal_range[1] }}岁</small></header>
-                      <div class="ziwei-center-stars">
-                        <p v-if="selectedZiweiPalace.major_stars.length"><b>主星</b><span v-for="star in selectedZiweiPalace.major_stars" :key="`center-major-${star.name}`">{{ star.name }}<em v-if="star.brightness">{{ star.brightness }}</em><i v-if="star.birth_mutagen || star.active_scope_mutagen">{{ star.active_scope_mutagen || star.birth_mutagen }}</i></span></p>
-                        <p v-if="selectedZiweiPalace.minor_stars.length"><b>辅星</b><span v-for="star in selectedZiweiPalace.minor_stars" :key="`center-minor-${star.name}`">{{ star.name }}<em v-if="star.brightness">{{ star.brightness }}</em><i v-if="star.birth_mutagen || star.active_scope_mutagen">{{ star.active_scope_mutagen || star.birth_mutagen }}</i></span></p>
-                        <p v-if="selectedZiweiPalace.other_stars.length"><b>杂曜</b><span v-for="star in selectedZiweiPalace.other_stars" :key="`center-other-${star.name}`">{{ star.name }}<i v-if="star.birth_mutagen || star.active_scope_mutagen">{{ star.active_scope_mutagen || star.birth_mutagen }}</i></span></p>
-                        <p v-if="selectedZiweiPalace.scope_stars.length"><b>运曜</b><span v-for="star in selectedZiweiPalace.scope_stars" :key="`center-scope-${star.name}`">{{ star.name }}<em v-if="star.brightness">{{ star.brightness }}</em><i v-if="star.active_scope_mutagen">{{ star.active_scope_mutagen }}</i></span></p>
-                      </div>
-                      <div class="ziwei-center-facts"><span>三方 <b>{{ selectedZiweiRelations.sanfang || '—' }}</b></span><span>对宫 <b>{{ selectedZiweiRelations.opposite || '—' }}</b></span><span>流年 <b>{{ ziweiYearlyAges(selectedZiweiPalace, displayResult).join('、') }}</b></span><span>小限 <b>{{ selectedZiweiPalace.ages.join('、') }}</b></span><span>长生 <b>{{ selectedZiweiPalace.changsheng12 }}</b></span><span>博士 <b>{{ selectedZiweiPalace.boshi12 }}</b></span><span>将前 <b>{{ selectedZiweiPalace.yearly_jiangqian12 || selectedZiweiPalace.base_jiangqian12 }}</b></span><span>岁前 <b>{{ selectedZiweiPalace.yearly_suiqian12 || selectedZiweiPalace.base_suiqian12 }}</b></span></div>
-                      <div v-if="(selectedZiweiPalace.mutaged_palaces || []).some((item) => item.palace_name)" class="ziwei-center-flight"><span>四化飞宫</span><b v-for="item in (selectedZiweiPalace.mutaged_palaces || [])" :key="`flight-${selectedZiweiPalace.index}-${item.mutagen}`">{{ item.mutagen }}<small>{{ item.palace_name || '—' }}</small></b></div>
-                      <div v-if="displayResult.payload.active_scope.mutagen_map.length" class="ziwei-center-mutagens"><span v-for="item in displayResult.payload.active_scope.mutagen_map" :key="`${item.mutagen}-${item.star}`"><b>{{ item.mutagen }}</b>{{ item.star }}<small v-if="item.palace_name">{{ item.palace_name }}</small></span></div>
-                      <p v-if="selectedZiweiPalace.summary_tags.length" class="ziwei-center-tags">{{ selectedZiweiPalace.summary_tags.join(' · ') }}</p>
-                    </section>
-                    <div class="ziwei-center-guide"><span><i class="sanfang-key-line"></i>三方</span><span><i class="opposite-key-line"></i>对宫</span><small>点选宫位切换</small></div>
-                  </div>
-                  <button v-for="palace in displayResult.payload.palaces" :key="palace.index" type="button" class="ziwei-palace" :class="{ selected: selectedZiweiPalaceIndex === palace.index }" :style="ziweiGridStyle(palace.index)" @click="selectZiweiPalace(palace.index)">
-                    <div class="palace-head"><strong>{{ palace.name }}</strong><span v-if="palace.dynamic_scope_name">{{ palace.dynamic_scope_name }}</span><b>{{ palace.heavenly_stem }}{{ palace.earthly_branch }}</b></div>
-                    <div class="palace-badges"><i v-if="palace.is_original_palace">来因</i><i v-if="palace.is_body_palace">身宫</i><i v-for="mutagen in (palace.self_mutagens || [])" :key="`${palace.index}-self-${mutagen}`">自化{{ mutagen }}</i><i v-for="hit in palace.scope_hits" :key="`${palace.index}-${hit}`" class="scope-hit">{{ hit }}</i><small v-if="palace.decadal_range?.length">大限 {{ palace.decadal_range[0] }}—{{ palace.decadal_range[1] }}</small></div>
-                    <div class="palace-star-groups">
-                      <div v-if="palace.major_stars.length" class="palace-star-group is-major"><small>主</small><span v-for="star in palace.major_stars" :key="`${palace.index}-${star.name}`">{{ star.name }}<em v-if="star.brightness">{{ star.brightness }}</em><i v-if="star.birth_mutagen || star.active_scope_mutagen">{{ star.active_scope_mutagen || star.birth_mutagen }}</i></span></div>
-                      <div v-if="palace.minor_stars.length" class="palace-star-group is-minor"><small>辅</small><span v-for="star in palace.minor_stars" :key="`${palace.index}-minor-${star.name}`">{{ star.name }}<em v-if="star.brightness">{{ star.brightness }}</em><i v-if="star.birth_mutagen || star.active_scope_mutagen">{{ star.active_scope_mutagen || star.birth_mutagen }}</i></span></div>
-                      <div v-if="palace.other_stars.length" class="palace-star-group is-other"><small>杂</small><span v-for="star in palace.other_stars" :key="`${palace.index}-other-${star.name}`">{{ star.name }}<i v-if="star.birth_mutagen || star.active_scope_mutagen">{{ star.active_scope_mutagen || star.birth_mutagen }}</i></span></div>
-                      <div v-if="palace.scope_stars.length" class="palace-star-group is-scope"><small>运</small><span v-for="star in palace.scope_stars" :key="`${palace.index}-scope-${star.name}`">{{ star.name }}<i v-if="star.active_scope_mutagen">{{ star.active_scope_mutagen }}</i></span></div>
-                    </div>
-                    <div class="palace-age-lines"><div><small>流年</small><span>{{ ziweiYearlyAges(palace, displayResult).join(' ') }}</span></div><div><small>小限</small><span>{{ palace.ages.join(' ') }}</span></div></div>
-                    <div class="palace-cycle-grid"><span><small>长生</small>{{ palace.changsheng12 }}</span><span><small>博士</small>{{ palace.boshi12 }}</span><span><small>将前</small>{{ palace.yearly_jiangqian12 || palace.base_jiangqian12 }}</span><span><small>岁前</small>{{ palace.yearly_suiqian12 || palace.base_suiqian12 }}</span></div>
-                  </button>
-                  <svg v-if="ziweiSanfangPoints(displayResult).length === 3" class="ziwei-sanfang-overlay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="所选宫位三方四正"><title>所选宫位三方四正</title><polygon :points="ziweiSanfangPoints(displayResult).map((point) => `${point.x},${point.y}`).join(' ')" /><circle v-for="(point, index) in ziweiSanfangPoints(displayResult)" :key="`sanfang-point-${index}`" :cx="point.x" :cy="point.y" r="0.58" /></svg>
-                  <svg v-if="ziweiOppositeLine(displayResult)" class="ziwei-opposite-overlay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line :x1="ziweiOppositeLine(displayResult)?.from.x" :y1="ziweiOppositeLine(displayResult)?.from.y" :x2="ziweiOppositeLine(displayResult)?.to.x" :y2="ziweiOppositeLine(displayResult)?.to.y" /></svg>
-                </div>
-              </div>
-            </div>
-            <QizhengChart v-else-if="isQizheng(displayResult)" :result="displayResult" />
-              <div v-else-if="isAstrolabe(displayResult)" class="astrolabe-result">
-                <ChartIdentityBar
-                  class="astrolabe-identity"
-                  :name="displayResult.birth.name"
-                  :subtitle="`${displayResult.birth.dateTime} · ${displayResult.birth.location.replace(/（[^）]+）/g, '')}`"
-                  :badge="displayResult.birth.isTrueSolarTime ? '真太阳时' : '标准时'"
-                />
-                <div class="astro-chart-layout">
-                  <ChartCoreFacts class="astro-overview" title="核心四要素" hint="先从这里认识这张盘" :items="astroCoreFacts(displayResult)" aria-label="星盘核心信息" />
-                  <section class="astro-wheel-panel" aria-label="标准西洋占星本命盘">
-                    <div class="astro-wheel-heading"><span>本命盘</span><small>黄道 · 宫位 · 相位</small></div>
-                    <div class="astro-wheel">
-                      <svg class="astro-wheel-svg" viewBox="0 0 500 500" role="img" aria-label="标准星盘盘面">
-                        <circle class="astro-wheel-paper" cx="250" cy="250" r="236" />
-                        <circle class="astro-wheel-ring outer" cx="250" cy="250" r="228" />
-                        <circle class="astro-wheel-ring zodiac" cx="250" cy="250" r="205" />
-                        <circle class="astro-wheel-ring houses" cx="250" cy="250" r="151" />
-                        <circle class="astro-wheel-ring aspects" cx="250" cy="250" r="108" />
-                        <g class="astro-zodiac-boundaries">
-                          <line v-for="(sign, index) in zodiacSigns" :key="`sign-${sign}`" :x1="astroPolar(index * 30, 205, displayResult).x" :y1="astroPolar(index * 30, 205, displayResult).y" :x2="astroPolar(index * 30, 228, displayResult).x" :y2="astroPolar(index * 30, 228, displayResult).y" :class="{ strong: index % 3 === 0 }" />
-                        </g>
-                        <g class="astro-house-lines">
-                          <line v-for="house in displayResult.houses" :key="`house-line-${house.house}`" :x1="250" :y1="250" :x2="astroPolar(house.longitude, 151, displayResult).x" :y2="astroPolar(house.longitude, 151, displayResult).y" :class="{ angular: house.house === 1 || house.house === 4 || house.house === 7 || house.house === 10 }" />
-                        </g>
-                        <g class="astro-axis-lines">
-                          <line v-for="angle in displayResult.angles" :key="`axis-line-${angle.name}`" :x1="250" :y1="250" :x2="astroPolar(angle.longitude, 228, displayResult).x" :y2="astroPolar(angle.longitude, 228, displayResult).y" />
-                        </g>
-                        <g class="astro-aspect-lines">
-                          <template v-for="aspect in astroMajorAspects(displayResult)" :key="`aspect-line-${aspect.body1}-${aspect.body2}-${aspect.type}`"><line v-if="astroAspectLine(aspect, displayResult)" :x1="astroAspectLine(aspect, displayResult)?.from.x" :y1="astroAspectLine(aspect, displayResult)?.from.y" :x2="astroAspectLine(aspect, displayResult)?.to.x" :y2="astroAspectLine(aspect, displayResult)?.to.y" :stroke="astroAspectColor(aspect.type)" :stroke-dasharray="astroAspectDash(aspect.type)" /></template>
-                        </g>
-                        <g class="astro-zodiac-labels">
-                          <text v-for="(sign, index) in zodiacSigns" :key="`sign-label-${sign}`" :x="astroSignPosition(index, displayResult).x" :y="astroSignPosition(index, displayResult).y" text-anchor="middle"><title>{{ sign }}</title>{{ zodiacSymbols[index] }}</text>
-                        </g>
-                        <g class="astro-house-numbers">
-                          <text v-for="(house, index) in displayResult.houses" :key="`house-number-${house.house}`" :x="astroPolar(astroHouseMidLongitude(index, displayResult), 128, displayResult).x" :y="astroPolar(astroHouseMidLongitude(index, displayResult), 128, displayResult).y" text-anchor="middle">{{ house.house }}</text>
-                        </g>
-                        <g class="astro-axis-labels">
-                          <text v-for="angle in displayResult.angles" :key="`axis-label-${angle.name}`" :x="astroPolar(angle.longitude, 236, displayResult).x" :y="astroPolar(angle.longitude, 236, displayResult).y" text-anchor="middle">{{ astroAxisLabel(angle) }}</text>
-                        </g>
-                        <g class="astro-planet-markers">
-                          <template v-for="(point, index) in astroChartPlanets(displayResult)" :key="`planet-${point.name}`"><line class="astro-planet-leader" :x1="astroPolar(point.longitude, 151, displayResult).x" :y1="astroPolar(point.longitude, 151, displayResult).y" :x2="astroPolar(point.longitude, astroPlanetRadius(index), displayResult).x" :y2="astroPolar(point.longitude, astroPlanetRadius(index), displayResult).y" /><g class="astro-planet-marker"><circle :cx="astroPolar(point.longitude, astroPlanetRadius(index), displayResult).x" :cy="astroPolar(point.longitude, astroPlanetRadius(index), displayResult).y" r="11" /><text :x="astroPolar(point.longitude, astroPlanetRadius(index), displayResult).x" :y="astroPolar(point.longitude, astroPlanetRadius(index), displayResult).y + 4" text-anchor="middle"><title>{{ point.label }} · {{ point.formatted }}{{ point.retrograde ? ' · 逆行' : '' }}</title>{{ astroPointSymbol(point) }}</text></g></template>
-                        </g>
-                        <text class="astro-wheel-center" x="250" y="246" text-anchor="middle">{{ zodiacSymbols[Math.floor((astroAscendant(displayResult)?.longitude ?? 0) / 30) % 12] }}</text>
-                        <text class="astro-wheel-center-caption" x="250" y="266" text-anchor="middle">{{ displayResult.birth.name || '本命盘' }}</text>
-                      </svg>
-                    </div>
-                    <div class="astro-wheel-key"><span><i class="aspect-dot conjunction"></i>合相</span><span><i class="aspect-dot supportive"></i>和谐相位</span><span><i class="aspect-dot tense"></i>张力相位</span></div>
-                  </section>
-                  <aside class="astro-chart-side">
-                    <section class="astro-side-block astro-planet-block"><div class="astro-side-heading"><span>行星重点</span><small>水星至土星</small></div><div class="astro-planet-grid"><div v-for="item in astroSupportingPlanets(displayResult)" :key="`support-${item.point.name}`"><b>{{ astroPointSymbol(item.point) }}</b><span><small>{{ item.meaning }}</small><strong>{{ item.point.label }} · {{ astroPointPosition(item.point) }}</strong></span><em v-if="item.point.retrograde">逆行</em></div></div></section>
-                    <section v-if="astroAnnualScope(displayResult)" class="astro-side-block astro-transit-block"><div class="astro-side-heading"><span>{{ astroFortuneYear(displayResult) }} 流年</span><small>返照 · 次限 · 太阳弧</small></div><div class="astro-transit-grid"><div><span>太阳返照</span><strong>{{ formatAstroAnnualDate(astroAnnualScope(displayResult)?.solarReturnEvidence?.dateTime) || '本年无可用时刻' }}</strong><small>{{ formatAstroAnnualAspects(astroAnnualScope(displayResult)?.solarReturnEvidence?.aspects) || '主要相位待合参' }}</small></div><div><span>次限推进</span><strong>{{ formatAstroAnnualDate(astroAnnualScope(displayResult)?.secondaryProgressionEvidence?.progressedDateTime) || '本年无可用日期' }}</strong><small>{{ formatAstroAnnualAspects(astroAnnualScope(displayResult)?.secondaryProgressionEvidence?.aspects) || '主要相位待合参' }}</small></div><div><span>太阳弧</span><strong>{{ astroAnnualScope(displayResult)?.solarArcEvidence?.arcDegrees === undefined ? '本年无可用弧度' : `${astroAnnualScope(displayResult)?.solarArcEvidence?.arcDegrees?.toFixed(2)}°` }}</strong><small>{{ formatAstroAnnualAspects(astroAnnualScope(displayResult)?.solarArcEvidence?.aspects) || '主要相位待合参' }}</small></div></div></section>
-                    <section class="astro-side-block astro-axis-block"><div class="astro-side-heading"><span>四轴定位</span><small>上升 · 天底 · 下降 · 天顶</small></div><div class="astro-axis-compact"><div v-for="angle in displayResult.angles" :key="angle.name"><span>{{ astroAxisLabel(angle) }} · {{ angle.label }}</span><strong>{{ astroPointPosition(angle, false) }}</strong></div></div></section>
-                    <details class="astro-data-fold"><summary><span>完整落点与宫位</span><small>{{ displayResult.planets.length + displayResult.houses.length }} 项</small><ChevronDown :size="14" /></summary><div class="astro-detail-list"><div v-for="point in displayResult.planets" :key="`detail-planet-${point.name}`"><span>{{ astroPointSymbol(point) }} {{ point.label }}<i v-if="point.retrograde">逆</i></span><strong>{{ astroPointPosition(point) }}</strong></div><div v-for="house in displayResult.houses" :key="`detail-house-${house.name}`"><span>第{{ house.house }}宫</span><strong>{{ astroPointPosition(house, false) }}</strong></div></div></details>
-                    <details class="astro-data-fold"><summary><span>主要相位</span><small>{{ astroMajorAspects(displayResult).length }} 组</small><ChevronDown :size="14" /></summary><div class="astro-aspect-list"><div v-for="aspect in astroMajorAspects(displayResult)" :key="`aspect-${aspect.body1}-${aspect.body2}-${aspect.type}`"><span>{{ astroAspectBodyLabel(displayResult, aspect.body1) }} {{ aspect.symbol }} {{ astroAspectBodyLabel(displayResult, aspect.body2) }}</span><small :style="{ color: astroAspectColor(aspect.type) }">{{ aspect.type }} · 容许度 {{ aspect.orb.toFixed(1) }}°</small></div></div></details>
-                  </aside>
-                </div>
-              </div>
-           </div>
-           <div v-if="aiAnswer || aiError || isInterpreting" class="ai-reading-card">
-             <div class="ai-reading-title"><Sparkles :size="15" /><strong>AI 解读</strong></div>
-             <p v-if="isInterpreting" class="ai-typing">正在观象……</p>
-             <template v-else-if="aiError"><p class="ai-error">{{ aiError }}</p><AiPromptFallback v-if="lastAiRequest" :request="lastAiRequest" @retry="retryLastInterpretation" /></template>
-             <template v-else><ChatMarkdown :content="aiAnswer" /><AiReadingActions :content="aiAnswer" title="排盘解读" /></template>
-           </div>
-        </section>
       </main>
 
-      <ManualDivinationDialog
+        <ManualDivinationDialog
         v-if="pendingManualKind"
         :kind="pendingManualKind"
         :qimen-scope="settings.qimenScope"
@@ -7076,6 +6105,22 @@ function ziweiOppositeLine(result: ZiweiChartData) {
             </div>
             <div class="birth-picker-control birth-picker-datetime"><span>出生日期与时间</span><button type="button" class="birth-picker-trigger" aria-label="选择出生日期与时间" @click="openBirthPicker('date', 'editor')"><CalendarDays :size="16" /><strong>{{ birthPickerFieldValue('date', editableCase) }}</strong><ChevronRight :size="15" /></button></div>
             <div class="birth-picker-control birth-picker-region"><span>出生地区</span><button type="button" class="birth-picker-trigger" aria-label="选择出生地区" @click="openBirthPicker('region', 'editor')"><MapPin :size="16" /><strong>{{ birthPickerFieldValue('region', editableCase) }}</strong><ChevronRight :size="15" /></button></div>
+            <div class="case-binary-fields">
+              <UiSelect label="时间精度" :model-value="editableCase.clockKind || 'exact'" @update:model-value="editableCase.clockKind = $event as CaseProfile['clockKind']">
+                <option value="exact">精确时间</option>
+                <option value="shichen">仅知时辰</option>
+                <option value="unknown">时辰未知</option>
+                <option value="range">时间区间</option>
+              </UiSelect>
+              <UiSelect v-if="editableCase.clockKind === 'shichen'" label="出生时辰" :model-value="String(editableCase.shichenIndex ?? 0)" @update:model-value="editableCase.shichenIndex = Number($event)">
+                <option v-for="(label, idx) in ['早子时', '丑时', '寅时', '卯时', '辰时', '巳时', '午时', '未时', '申时', '酉时', '戌时', '亥时', '晚子时']" :key="label" :value="idx">{{ label }}</option>
+              </UiSelect>
+              <label v-if="isChinaDstYear(editableCase.date)" class="onboarding-consent"><input v-model="editableCase.applyChinaDst" type="checkbox" /><span>夏令时校正</span></label>
+            </div>
+            <div v-if="editableCase.clockKind === 'range'" class="case-binary-fields">
+              <UiTextField v-model="editableCase.rangeStart" label="起始时间" placeholder="例如 12:00" />
+              <UiTextField v-model="editableCase.rangeEnd" label="结束时间" placeholder="例如 14:00" />
+            </div>
           </div>
           <div v-if="currentCalendar" class="birth-calendar"><div><small>公历</small><strong>{{ currentCalendar.solar }}</strong></div><div><small>农历</small><strong>{{ currentCalendar.lunar }}</strong></div><div><small>干支</small><strong>{{ currentCalendar.ganzhi }}</strong></div><div><small>节气 / 时辰</small><strong>{{ currentCalendar.jieqi }} · {{ currentCalendar.shichen }}</strong></div></div>
           <div v-if="currentCalendar?.trueSolar" class="solar-details"><div><small>真太阳时</small><strong>{{ currentCalendar.trueSolar.correctedDateTime }}</strong></div><div><small>校正时辰</small><strong>{{ currentCalendar.trueSolar.shichen }}</strong></div><div><small>经度修正</small><strong>{{ currentCalendar.trueSolar.longitudeCorrectionMinutes.toFixed(1) }} 分钟</strong></div><div><small>均时差</small><strong>{{ currentCalendar.trueSolar.equationOfTimeMinutes.toFixed(1) }} 分钟</strong></div><div><small>总修正</small><strong>{{ currentCalendar.trueSolar.totalCorrectionMinutes.toFixed(1) }} 分钟</strong></div></div>

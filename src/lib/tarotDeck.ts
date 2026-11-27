@@ -20,7 +20,7 @@ const shiyueNames = [
 ] as const;
 
 export interface ShiyueTarotCard {
-  /** 牌组内部沿用 mingyu-core 的 1–78 编号。 */
+  /** 牌组内部沿用 1–78 标准编号。 */
   coreId: number;
   /** 牌面遵循传统顺序：愚者为 0，世界为 21。 */
   traditionalNumber: number;

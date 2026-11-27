@@ -1,16 +1,130 @@
-import { BASIC_MAPPINGS, HIDDEN_STEMS, baziCalculator } from 'mingyu-core/bazi';
-import type { AlmanacDayCandidate, AlmanacParticipantProfile } from 'mingyu-core/types';
-import type { BaziAnalysisResult, BaziChartResult } from 'mingyu-core/bazi';
-import { createAlmanacParticipant, type AlmanacProfile } from './almanac';
+import {
+  EARTHLY_BRANCHES,
+  HEAVENLY_STEMS,
+  getStemWuxing,
+  getStemYinYang,
+  isKe,
+  isSheng,
+} from 'mingyu-v2/calendar';
+import type { AlmanacDayCandidate, AlmanacParticipantProfile, AlmanacProfile } from './almanac';
+import { runV2 } from './mingyuV2';
+import { toV2BaziBirthOrRange } from './v2Birth';
 
-export function getPersonalAlmanacChart(profile: AlmanacProfile): BaziChartResult {
-  const input = createAlmanacParticipant(profile);
-  return baziCalculator.calculateBazi({
-    year: Number(input.year), month: Number(input.month), day: Number(input.day),
-    timeIndex: Number(input.timeIndex), gender: profile.gender,
-    isLunar: input.dateType === 'lunar', isLeapMonth: input.isLeapMonth,
-    useTrueSolarTime: false,
+const HIDDEN_STEMS: Record<string, readonly string[]> = {
+  子: ['癸'],
+  丑: ['己', '癸', '辛'],
+  寅: ['甲', '丙', '戊'],
+  卯: ['乙'],
+  辰: ['戊', '乙', '癸'],
+  巳: ['丙', '庚', '戊'],
+  午: ['丁', '己'],
+  未: ['己', '丁', '乙'],
+  申: ['庚', '壬', '戊'],
+  酉: ['辛'],
+  戌: ['戊', '辛', '丁'],
+  亥: ['壬', '甲'],
+};
+
+function resolveTenGod(stem: string, dayMaster: string): string {
+  const meEl = getStemWuxing(dayMaster);
+  const targetEl = getStemWuxing(stem);
+  const samePolarity = getStemYinYang(dayMaster) === getStemYinYang(stem);
+  if (meEl === targetEl) return samePolarity ? '比肩' : '劫财';
+  if (isSheng(meEl, targetEl)) return samePolarity ? '食神' : '伤官';
+  if (isKe(meEl, targetEl)) return samePolarity ? '偏财' : '正财';
+  if (isKe(targetEl, meEl)) return samePolarity ? '七杀' : '正官';
+  return samePolarity ? '偏印' : '正印';
+}
+
+export interface PersonalAlmanacPillar {
+  ganZhi: string;
+  gan: string;
+  zhi: string;
+}
+
+export interface PersonalAlmanacBaziChart {
+  pillars: {
+    year: PersonalAlmanacPillar;
+    month: PersonalAlmanacPillar;
+    day: PersonalAlmanacPillar;
+    hour: PersonalAlmanacPillar;
+  };
+  strength: {
+    status: string;
+    month: { branch: string; season: string; commanderStem: string; commanderEffect: string };
+    hasRoot: boolean;
+    strongRoot: boolean;
+    support: unknown[];
+    constraint: unknown[];
+  };
+  usefulGod: {
+    favorable: string[];
+    unfavorable: string[];
+    favorableWuxing?: string[];
+    unfavorableWuxing?: string[];
+    primaryReason?: string;
+  };
+  pattern: string;
+  isSpecialPattern: boolean;
+}
+
+export async function getPersonalAlmanacChart(profile: AlmanacProfile): Promise<PersonalAlmanacBaziChart> {
+  const payload = toV2BaziBirthOrRange(profile);
+  const res = await runV2('bazi', {
+    question: '个人历日主与喜用分析',
+    gender: profile.gender,
+    ...payload,
   });
+  const data = res.data as {
+    chart?: {
+      pillars: PersonalAlmanacBaziChart['pillars'];
+      strength: PersonalAlmanacBaziChart['strength'];
+      usefulGod: PersonalAlmanacBaziChart['usefulGod'];
+      ordinaryPattern?: { candidate?: string };
+      transformation?: { established?: boolean };
+      quzhi?: { established?: boolean };
+      conger?: { established?: boolean };
+      extreme?: { isExtreme?: boolean };
+    };
+    unknown?: {
+      segments: Array<{
+        pillars: PersonalAlmanacBaziChart['pillars'];
+        strength?: PersonalAlmanacBaziChart['strength'];
+        ordinaryPattern?: { candidate?: string };
+      }>;
+    };
+  };
+  if (data.chart) {
+    const special = Boolean(
+      data.chart.extreme?.isExtreme
+      || data.chart.transformation?.established
+      || data.chart.quzhi?.established
+      || data.chart.conger?.established,
+    );
+    return {
+      pillars: data.chart.pillars,
+      strength: data.chart.strength,
+      usefulGod: data.chart.usefulGod,
+      pattern: data.chart.ordinaryPattern?.candidate || '常格',
+      isSpecialPattern: special,
+    };
+  }
+  const seg = data.unknown?.segments?.[0];
+  if (!seg) throw new Error('未能根据当前资料排出八字参考。');
+  return {
+    pillars: seg.pillars,
+    strength: seg.strength || {
+      status: '中和',
+      month: { branch: seg.pillars.month.zhi, season: '平', commanderStem: '', commanderEffect: '' },
+      hasRoot: false,
+      strongRoot: false,
+      support: [],
+      constraint: [],
+    },
+    usefulGod: { favorable: [], unfavorable: [], favorableWuxing: [], unfavorableWuxing: [], primaryReason: '时辰未定，仅按日干主线提示' },
+    pattern: seg.ordinaryPattern?.candidate || '常格',
+    isSpecialPattern: false,
+  };
 }
 
 interface DayTheme {
@@ -114,25 +228,30 @@ const themes: Record<string, DayTheme> = {
 const stems = '甲乙丙丁戊己庚辛壬癸';
 const branches = '子丑寅卯辰巳午未申酉戌亥';
 
-export function getPersonalAlmanacDayTheme(day: AlmanacDayCandidate, participant: AlmanacParticipantProfile) {
+export function getPersonalAlmanacDayTheme(
+  day: AlmanacDayCandidate,
+  participant: AlmanacParticipantProfile,
+  chart?: PersonalAlmanacBaziChart | null,
+) {
   const stem = day.ganzhi.day[0] || '';
-  const master = participant.dayMaster;
-  if (!stem || master.length !== 1 || !stems.includes(stem) || !stems.includes(master)) return null;
-  const relation = baziCalculator.getTenGod(stem, master);
+  const master = participant.dayMaster || participant.baziUsefulGod?.dayMaster || chart?.pillars.day.gan || '';
+  if (!stem || master.length !== 1 || !HEAVENLY_STEMS.includes(stem) || !HEAVENLY_STEMS.includes(master)) return null;
+  const relation = resolveTenGod(stem, master);
   const family = relationFamilies[relation];
   const group = personalAlmanacThemeGroups.find((item) => item.key === family);
   return group ? { ...group, relation, title: themes[relation]!.title } : null;
 }
 
-function strengthGuidance(analysis: BaziAnalysisResult, relation: string, element: string, layer = '日干') {
-  const strength = analysis.dayMasterStrength.status;
-  const details = analysis.dayMasterStrength.details;
-  const useful = analysis.usefulGod;
+function strengthGuidance(chart: PersonalAlmanacBaziChart, relation: string, element: string, layer = '日干') {
+  const strength = chart.strength.status;
+  const monthInfo = chart.strength.month;
+  const timely = ['旺', '相'].includes(monthInfo.season);
+  const useful = chart.usefulGod;
   const favorable = useful.favorableWuxing ?? useful.favorable.filter((item) => /^[木火土金水]$/.test(item));
   const unfavorable = useful.unfavorableWuxing ?? useful.unfavorable.filter((item) => /^[木火土金水]$/.test(item));
   const supported = favorable.includes(element);
   const constrained = unfavorable.includes(element);
-  const special = analysis.mingGe.isSpecial || /极强|极弱/.test(strength);
+  const special = chart.isSpecialPattern || /极强|极弱/.test(strength);
   const supportRelation = ['比肩', '劫财', '正印', '偏印'].includes(relation);
   const effect = supportRelation ? '生扶日主' : ['食神', '伤官'].includes(relation) ? '泄秀输出'
     : ['正财', '偏财'].includes(relation) ? '耗身任财' : '约束日主';
@@ -169,7 +288,7 @@ function strengthGuidance(analysis: BaziAnalysisResult, relation: string, elemen
     偏印: '只核验一条关键线索，有证据再延伸，避免反复猜想。',
   };
   const family = relationFamilies[relation]!;
-  const strengthNote = special ? `按${analysis.mingGe.pattern}的取用理解当天作用，不单独套用一般强弱规则。`
+  const strengthNote = special ? `按${chart.pattern}的取用理解当天作用，不单独套用一般强弱规则。`
     : /强/.test(strength) ? strengthLenses[family].strong
       : /弱/.test(strength) ? strengthLenses[family].weak : '';
   return {
@@ -180,56 +299,71 @@ function strengthGuidance(analysis: BaziAnalysisResult, relation: string, elemen
     action: approach === 'pace' ? actionByRelation[relation] : themes[relation]!.action,
     favorable,
     unfavorable,
-    pattern: analysis.mingGe.pattern,
+    pattern: chart.pattern,
     ruleBasis: [
-      `月令${details.timely ? '得令' : '未得令'}，司令${details.commanderEffect}`,
-      details.hasStrongRoot ? '地支有强根' : details.hasRoot ? '地支有根，强根不显' : '地支未见根气',
-      `印比生扶${details.hasSupport ? '可见' : '不显'}，克泄耗约束${details.hasConstraint ? '可见' : '不显'}`,
+      `月令${timely ? '得令' : '未得令'}，司令${monthInfo.commanderEffect || monthInfo.season}`,
+      chart.strength.strongRoot ? '地支有强根' : chart.strength.hasRoot ? '地支有根，强根不显' : '地支未见根气',
+      `印比生扶${chart.strength.support.length ? '可见' : '不显'}，克泄耗约束${chart.strength.constraint.length ? '可见' : '不显'}`,
     ],
     usefulReason: useful.primaryReason || '',
   };
 }
 
-export function getPersonalAlmanacReading(day: AlmanacDayCandidate, participant: AlmanacParticipantProfile, chart: BaziChartResult) {
+export function getPersonalAlmanacReading(
+  day: AlmanacDayCandidate,
+  participant: AlmanacParticipantProfile,
+  chart: PersonalAlmanacBaziChart,
+) {
   const stem = day.ganzhi.day[0] || '';
   const branch = day.ganzhi.day[1] || '';
-  const master = participant.dayMaster;
-  if (!stem || !branch || !master || !stems.includes(stem) || !branches.includes(branch) || master.length !== 1 || !stems.includes(master)) return null;
-  if (chart.dayMaster.gan !== master || (['year', 'month', 'day', 'hour'] as const).some((key) => chart.pillars[key].ganZhi !== participant.pillars[key])) {
+  const master = participant.dayMaster || participant.baziUsefulGod?.dayMaster || chart.pillars.day.gan || '';
+  if (!stem || !branch || !master || !HEAVENLY_STEMS.includes(stem) || !EARTHLY_BRANCHES.includes(branch) || master.length !== 1 || !HEAVENLY_STEMS.includes(master)) {
+    return null;
+  }
+  if (
+    chart.pillars.day.gan !== master
+    || (participant.variants.length > 0
+      && !participant.variants.some((v) => v.yearBranch === chart.pillars.year.zhi && v.dayBranch === chart.pillars.day.zhi))
+  ) {
     throw new Error('出生信息已变化，请重新载入个人历。');
   }
-  const relation = baziCalculator.getTenGod(stem, master);
+  const relation = resolveTenGod(stem, master);
   const theme = themes[relation];
   if (!theme) return null;
-  const element = BASIC_MAPPINGS.STEM_WUXING[stems.indexOf(stem)]!;
-  const masterElement = BASIC_MAPPINGS.STEM_WUXING[stems.indexOf(master)]!;
-  const samePolarity = stems.indexOf(stem) % 2 === stems.indexOf(master) % 2;
+  const element = getStemWuxing(stem);
+  const masterElement = getStemWuxing(master);
+  const samePolarity = getStemYinYang(stem) === getStemYinYang(master);
   const interaction = element === masterElement ? `同属${element}`
-    : BASIC_MAPPINGS.WUXING_SHENG[masterElement] === element ? `${masterElement}生${element}`
-      : BASIC_MAPPINGS.WUXING_SHENG[element] === masterElement ? `${element}生${masterElement}`
-        : BASIC_MAPPINGS.WUXING_KE[masterElement] === element ? `${masterElement}克${element}` : `${element}克${masterElement}`;
+    : isSheng(masterElement, element) ? `${masterElement}生${element}`
+      : isSheng(element, masterElement) ? `${element}生${masterElement}`
+        : isKe(masterElement, element) ? `${masterElement}克${element}` : `${element}克${masterElement}`;
   const undertones = (HIDDEN_STEMS[branch] || []).map((hiddenStem) => {
-    const hiddenRelation = baziCalculator.getTenGod(hiddenStem, master);
+    const hiddenRelation = resolveTenGod(hiddenStem, master);
     return {
-      stem: hiddenStem, relation: hiddenRelation, keyword: themes[hiddenRelation]?.keyword || hiddenRelation,
-      element: BASIC_MAPPINGS.STEM_WUXING[stems.indexOf(hiddenStem)]!, scene: relationScenes[hiddenRelation]!,
+      stem: hiddenStem,
+      relation: hiddenRelation,
+      keyword: themes[hiddenRelation]?.keyword || hiddenRelation,
+      element: getStemWuxing(hiddenStem),
+      scene: relationScenes[hiddenRelation]!,
     };
   });
-  const conflicts = (day.participantRelationFacts || []).filter((fact) => fact.participantId === participant.id
-    && fact.scope === '候选日' && ['年支', '日支'].includes(fact.basis) && ['冲', '刑', '害', '破'].includes(fact.relation));
-  const conflictBasis = [...new Set(conflicts.map((fact) => `${fact.basis}${fact.participantValues.join('、')}与当日${fact.candidateValue}相${fact.relation}`))];
+  const branchRecord = participant.relationsByBranch.find((item) => item.candidateBranch === branch);
+  const conflicts = (branchRecord?.outcomes || []).flatMap((outcome) => outcome.conflicts);
+  const conflictBasis = [...new Set(conflicts.map(
+    (conflict) => `${conflict.scope === 'year' ? '年支' : '日支'}${conflict.targetBranch}与当日${branch}相${conflict.type}`,
+  ))];
   const conflictGuidance: Record<string, string> = {
     冲: '安排变动时先确认新的时间与接手人，重要行程留出缓冲。',
     刑: '规则与协作事项逐项核对材料、责任和期限，遇到争议先确认事实。',
     害: '口头理解可能有遗漏，关键约定复述一次并留下双方确认的记录。',
     破: '交付和衔接处多做一次检查，为依赖他人完成的步骤准备替代方案。',
   };
-  const guidance = strengthGuidance(chart.analysis, relation, element);
+  const guidance = strengthGuidance(chart, relation, element);
   const mainHidden = undertones[0];
   const family = relationFamilies[relation]!;
   const hiddenFamily = mainHidden ? relationFamilies[mainHidden.relation]! : null;
   const combination = hiddenFamily ? combinedScenes[family][hiddenFamily] : null;
-  const branchGuidance = mainHidden ? strengthGuidance(chart.analysis, mainHidden.relation, mainHidden.element, '日支本气') : null;
+  const branchGuidance = mainHidden ? strengthGuidance(chart, mainHidden.relation, mainHidden.element, '日支本气') : null;
   const branchBalance = mainHidden && branchGuidance
     ? branchGuidance.preference === 'mixed'
       ? `${branch}中本气${mainHidden.stem}${mainHidden.element}同时涉及喜忌，先观察实际反馈，再决定是否加量。`
@@ -260,6 +394,6 @@ export function getPersonalAlmanacReading(day: AlmanacDayCandidate, participant:
     nextAction: combination?.action || '',
     keywords: [...new Set([theme.keyword, mainHidden?.keyword, paceWord].filter((item): item is string => Boolean(item)))],
     closing: closingQuestions[family],
-    conflict: conflictBasis.length ? `${conflictBasis.join('；')}。${[...new Set(conflicts.map((fact) => conflictGuidance[fact.relation]))].join('')}` : '',
+    conflict: conflictBasis.length ? `${conflictBasis.join('；')}。${[...new Set(conflicts.map((conflict) => conflictGuidance[conflict.type]))].join('')}` : '',
   };
 }

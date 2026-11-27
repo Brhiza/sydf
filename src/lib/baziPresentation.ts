@@ -1,10 +1,62 @@
-import type {
-  BaziChartResult,
-  FortuneTriggerEvidenceResult,
-  FortuneTriggerRelation,
-  FortuneTriggerRelationType,
-  SolarDateTimeInfo,
-} from 'mingyu-core/bazi';
+export interface SolarDateTimeInfo {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second?: number;
+}
+
+export type FortuneTriggerRelationType =
+  | 'pillar-fuyin'
+  | 'tianke-dichong'
+  | 'suiyun-binglin'
+  | 'stem-same'
+  | 'stem-combine'
+  | 'stem-clash'
+  | 'branch-same'
+  | 'branch-combine'
+  | 'branch-clash'
+  | 'branch-punishment'
+  | 'branch-harm'
+  | 'branch-break';
+
+export interface FortuneTriggerRelation {
+  sourceLayerKey: string;
+  targetLayerKey: string;
+  source: { label: string; ganZhi: string };
+  target: { label: string; ganZhi: string };
+  type: FortuneTriggerRelationType;
+}
+
+export interface FortuneTriggerEvidenceResult {
+  primaryRelations: FortuneTriggerRelation[];
+  supportingRelations: FortuneTriggerRelation[];
+  formations: Array<{ label: string }>;
+}
+
+export interface BaziTimingBasisInput {
+  timeInfo?: { hour: number; minute: number };
+  timing?: {
+    enabled: boolean;
+    birthPlace?: string;
+    standardTime: SolarDateTimeInfo;
+    correctedTime: SolarDateTimeInfo;
+    totalCorrectionMinutes: number;
+    evidence?: { status?: string };
+  };
+  basis?: {
+    calculationClock?: SolarDateTimeInfo;
+    trueSolar?: {
+      enabled?: boolean;
+      standardTime?: SolarDateTimeInfo;
+      correctedTime?: SolarDateTimeInfo;
+      totalCorrectionMinutes?: number;
+      birthPlace?: string;
+      longitude?: number;
+    };
+  };
+}
 
 export function filterCommonBaziShensha(
   names: readonly string[] | null | undefined,
@@ -55,14 +107,27 @@ function formatCorrectionMinutes(value: number): string {
   return `${rounded > 0 ? '+' : ''}${Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(1)}`;
 }
 
-export function formatBaziTimingBasis(result: Pick<BaziChartResult, 'timeInfo' | 'timing'>): string {
+export function formatBaziTimingBasis(result: BaziTimingBasisInput): string {
   const timing = result.timing;
-  if (!timing) return `标准时间 ${padBaziTime(result.timeInfo.hour)}:${padBaziTime(result.timeInfo.minute)}`;
-  const place = timing.birthPlace?.trim() ? ` · ${timing.birthPlace.trim()}` : '';
-  if (!timing.enabled) return `标准时间 ${formatBaziDateTime(timing.standardTime, false)}${place}`;
-  const crossesDate = !isSameBaziDate(timing.standardTime, timing.correctedTime);
-  const boundaryNote = timing.evidence.status === '存在时间记录边界' ? ' · 时间记录需核验' : '';
-  return `真太阳时 ${formatBaziDateTime(timing.correctedTime, crossesDate)}（标准时 ${formatBaziDateTime(timing.standardTime, crossesDate)}，校正${formatCorrectionMinutes(timing.totalCorrectionMinutes)}分钟）${place}${boundaryNote}`;
+  if (timing) {
+    const place = timing.birthPlace?.trim() ? ` · ${timing.birthPlace.trim()}` : '';
+    if (!timing.enabled) return `标准时间 ${formatBaziDateTime(timing.standardTime, false)}${place}`;
+    const crossesDate = !isSameBaziDate(timing.standardTime, timing.correctedTime);
+    const boundaryNote = timing.evidence?.status === '存在时间记录边界' ? ' · 时间记录需核验' : '';
+    return `真太阳时 ${formatBaziDateTime(timing.correctedTime, crossesDate)}（标准时 ${formatBaziDateTime(timing.standardTime, crossesDate)}，校正${formatCorrectionMinutes(timing.totalCorrectionMinutes)}分钟）${place}${boundaryNote}`;
+  }
+  const basis = result.basis;
+  const clock = basis?.calculationClock ?? result.timeInfo;
+  if (basis?.trueSolar?.enabled && basis.trueSolar.correctedTime && basis.trueSolar.standardTime) {
+    const crossesDate = !isSameBaziDate(basis.trueSolar.standardTime, basis.trueSolar.correctedTime);
+    const place = basis.trueSolar.birthPlace?.trim() ? ` · ${basis.trueSolar.birthPlace.trim()}` : '';
+    const corr = basis.trueSolar.totalCorrectionMinutes ?? 0;
+    return `真太阳时 ${formatBaziDateTime(basis.trueSolar.correctedTime, crossesDate)}（标准时 ${formatBaziDateTime(basis.trueSolar.standardTime, crossesDate)}，校正${formatCorrectionMinutes(corr)}分钟）${place}`;
+  }
+  if (clock) {
+    return `标准时间 ${padBaziTime(clock.hour)}:${padBaziTime(clock.minute)}`;
+  }
+  return '标准时间';
 }
 
 const baziFortuneRelationLabels: Record<FortuneTriggerRelationType, string> = {
@@ -100,10 +165,54 @@ function formatBaziFortuneRelation(relation: FortuneTriggerRelation): string {
   return `${relation.source.label}${relation.source.ganZhi}与${relation.target.label}${relation.target.ganZhi} · ${baziFortuneRelationLabels[relation.type]}`;
 }
 
+const v2LayerLabels: Record<string, string> = {
+  dayun: '大运',
+  year: '流年',
+  month: '流月',
+  day: '流日',
+  hour: '流时',
+  'natal-year': '年柱',
+  'natal-month': '月柱',
+  'natal-day': '日柱',
+  'natal-hour': '时柱',
+};
+
+export interface V2FortuneEvidence {
+  comparisons: Array<{
+    source: string;
+    sourceGanZhi: string;
+    target: string;
+    targetGanZhi: string;
+    relations: Array<{ name: string }>;
+  }>;
+  formations: Array<{
+    name: string;
+    element: string;
+    branches: string[];
+  }>;
+}
+
+export function summarizeV2BaziFortuneTriggers(evidence: V2FortuneEvidence, limit = 5): string[] {
+  const list: string[] = [];
+  for (const pair of evidence.comparisons) {
+    if (!pair.relations.length) continue;
+    const src = `${v2LayerLabels[pair.source] || pair.source}${pair.sourceGanZhi}`;
+    const tgt = `${v2LayerLabels[pair.target] || pair.target}${pair.targetGanZhi}`;
+    list.push(`${src}与${tgt} · ${pair.relations.map((r) => r.name).join('、')}`);
+  }
+  for (const formation of evidence.formations) {
+    list.push(`${formation.branches.join('')}${formation.name}${formation.element}`);
+  }
+  return [...new Set(list)].slice(0, Math.max(0, limit));
+}
+
 export function summarizeBaziFortuneTriggers(
-  evidence: Pick<FortuneTriggerEvidenceResult, 'primaryRelations' | 'supportingRelations' | 'formations'>,
+  evidence: Pick<FortuneTriggerEvidenceResult, 'primaryRelations' | 'supportingRelations' | 'formations'> | V2FortuneEvidence,
   limit = 5,
 ): string[] {
+  if ('comparisons' in evidence) {
+    return summarizeV2BaziFortuneTriggers(evidence, limit);
+  }
   const primaryPairs = new Set(evidence.primaryRelations.map(baziFortuneRelationPairKey));
   const supportingRelations = [...evidence.supportingRelations]
     .filter((relation) => !primaryPairs.has(baziFortuneRelationPairKey(relation)))

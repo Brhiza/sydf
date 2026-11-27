@@ -56,7 +56,7 @@ describe('西方牌卡素材映射', () => {
   it('为雷诺曼提供传统牌阵及对应牌位', () => {
     const spreads = getWesternSpreadOptions('lenormand');
     expect(spreads.map(item => [item.value, item.count])).toEqual([
-      ['single', 1], ['three', 3], ['five', 5], ['relationship', 5], ['decision', 6], ['nine', 9],
+      ['single', 1], ['three', 3], ['five', 5], ['relationship', 5], ['decision', 6], ['nine', 9], ['element', 4], ['grandTableau', 36],
     ]);
     expect(spreads.every(item => item.positions.length === item.count)).toBe(true);
     expect(getWesternDeck('lenormand')).toHaveLength(36);

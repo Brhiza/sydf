@@ -60,6 +60,12 @@ function sectorPath(startDegree: number, endDegree: number, innerRadius: number,
   ].join(' ');
 }
 
+const shenshaList = computed(() => {
+  const raw = props.result.shensha;
+  if (Array.isArray(raw)) return raw;
+  return Array.isArray(raw?.stars) ? raw.stars : [];
+});
+
 const palaceRows = computed(() => props.result.twelvePalaces.map((palace) => {
   const stars = props.result.stars.filter((star) => star.signIndex === palace.signIndex);
   const oppositeIndex = (palace.signIndex + 6) % 12;
@@ -68,7 +74,7 @@ const palaceRows = computed(() => props.result.twelvePalaces.map((palace) => {
     stars,
     opposite: props.result.twelvePalaces.find((item) => item.signIndex === oppositeIndex),
     oppositeStars: props.result.stars.filter((star) => star.signIndex === oppositeIndex),
-    shensha: props.result.shensha.filter((item) => item.value.includes(traditionalSigns[palace.signIndex]?.branch || '—')),
+    shensha: shenshaList.value.filter((item) => item.value.includes(traditionalSigns[palace.signIndex]?.branch || '—')),
     isMing: palace.signIndex === props.result.mingGong,
     isShen: palace.signIndex === props.result.shenGong,
     midDegree: palace.signIndex * 30 + 15,
@@ -112,7 +118,7 @@ const coreFacts = computed(() => [
   },
 ]);
 const selectedStarNames = computed(() => new Set(selectedPalace.value?.stars.map((star) => star.name) || []));
-const closeAspects = computed(() => [...props.result.aspects].sort((left, right) => left.orbRatio - right.orbRatio));
+const closeAspects = computed(() => [...(props.result.aspects || [])].sort((left: any, right: any) => (left.orbRatio ?? 0) - (right.orbRatio ?? 0)) as any[]);
 const selectedAspects = computed(() => closeAspects.value.filter((aspect) => selectedStarNames.value.has(aspect.star1) || selectedStarNames.value.has(aspect.star2)));
 
 const degreeTicks = computed(() => Array.from({ length: 72 }, (_, index) => {
@@ -133,7 +139,7 @@ const signNodes = computed(() => traditionalSigns.map((sign, index) => ({
   line: radialLine(index * 30, 132, 493),
 })));
 
-const mansionNodes = computed(() => props.result.mansionBoundaries.map((mansion) => ({
+const mansionNodes = computed(() => (props.result.mansionBoundaries || []).map((mansion: any) => ({
   ...mansion,
   point: polarPoint(mansion.longitude + mansion.widthDegrees / 2, 383),
   line: radialLine(mansion.longitude, 346, 420),
@@ -183,7 +189,7 @@ function starTone(name: string) {
   return '';
 }
 
-function aspectTone(type: QizhengChartData['aspects'][number]['type']) {
+function aspectTone(type: string) {
   if (type === '对照') return 'is-opposite';
   if (type === '三方') return 'is-trine';
   if (type === '四正') return 'is-square';

@@ -1,13 +1,70 @@
-import { generateLiuyao } from 'mingyu-core/divination/liuyao';
-import { hexagramsData, type HexagramData } from 'mingyu-core/divination/hexagram-data';
-import type { LiuyaoData } from 'mingyu-core/types';
+import { findHexagram as findV2Hexagram } from 'mingyu-v2/decks';
 import type { FortuneStatus } from './fortuneStatus';
+import { runV2, type V2CalculateResult } from './mingyuV2';
+import { wholeSecondIsoNow } from './v2Birth';
 import {
   DAILY_HEXAGRAM_DIRECTIONS,
   DAILY_HEXAGRAM_DIRECTION_KEYS,
   type DailyHexagramDirectionKey,
   type DailyHexagramDirections,
 } from './dailyHexagramDirections';
+
+export interface HexagramData {
+  id: number;
+  name: string;
+  shortName?: string;
+  upper: string;
+  lower: string;
+  palace: string;
+  guaCi: string;
+  tuanCi?: string;
+  daXiang: string;
+  yaoCi: string[];
+  yongCi?: string;
+}
+
+export interface LiuyaoChangingYao {
+  position: number;
+  isChanging: boolean;
+  type?: '老阴' | '老阳' | string;
+}
+
+export interface LiuyaoYaoDetail {
+  position: number;
+  yaoValue?: number;
+  yinYang?: string;
+  isChanging?: boolean;
+  sixGod?: string;
+  sixRelative?: string;
+  branch?: string;
+  wuxing?: string;
+  naYin?: string;
+  isWorld?: boolean;
+  isResponse?: boolean;
+  changedBranch?: string;
+  changedRelative?: string;
+  changedWuxing?: string;
+}
+
+export interface LiuyaoData {
+  originalName: string;
+  changedName: string;
+  interName: string;
+  yaoArray: number[];
+  changingYaos: LiuyaoChangingYao[];
+  sixGods: string[];
+  sixRelatives: string[];
+  najiaDizhi: string[];
+  wuxing: string[];
+  worldAndResponse: { world: number; response: number };
+  voidBranches: string[];
+  palace: string;
+  palaceStage: string;
+  ganzhi: { year: string; month: string; day: string; hour: string };
+  yaosDetail?: LiuyaoYaoDetail[];
+  hiddenSpirits?: Array<{ position: number; relative: string; stem?: string; branch: string; wuxing: string }>;
+  [key: string]: unknown;
+}
 
 export type DailyHexagramYaoValue = 6 | 7 | 8 | 9;
 
@@ -70,6 +127,7 @@ export interface DailyHexagramResult {
   guidance: DailyHexagramGuidance;
   changedGuidance: DailyHexagramGuidance;
   interpretation: DailyHexagramInterpretation;
+  v2Result?: V2CalculateResult;
 }
 
 export const DAILY_HEXAGRAM_STORAGE_KEY = 'shiyue-daily-hexagram-v1';
@@ -164,10 +222,22 @@ export function getDailyHexagramGuidance(name: string): DailyHexagramGuidance {
   return { ...guidance, directions };
 }
 
-function findHexagram(name: string | undefined) {
-  const hexagram = hexagramsData.find((item) => item.name === name);
+function findHexagram(name: string | undefined): HexagramData {
+  const hexagram = name ? findV2Hexagram(name) : undefined;
   if (!hexagram) throw new Error(`未找到卦象资料：${name || '未知'}`);
-  return hexagram;
+  return {
+    id: hexagram.id,
+    name: hexagram.name,
+    shortName: hexagram.shortName,
+    upper: hexagram.upper,
+    lower: hexagram.lower,
+    palace: hexagram.palace,
+    guaCi: hexagram.guaCi,
+    tuanCi: hexagram.tuanCi,
+    daXiang: hexagram.daXiang,
+    yaoCi: hexagram.yaos.map((yao) => yao.yaoCi),
+    yongCi: hexagram.yongCi,
+  };
 }
 
 const lineNames = ['初爻', '二爻', '三爻', '四爻', '五爻', '上爻'] as const;
@@ -320,7 +390,7 @@ function buildTraditionalTakingRule(
     default:
       return original.yongCi
         ? `六爻皆动，取用辞“${inlineSentence(original.yongCi)}”判断整体转折`
-        : `六爻皆动，旧局已全变，以之卦“${changed.name}”及其卦辞“${inlineSentence(changed.description || '卦辞未载')}”判断后续`;
+        : `六爻皆动，旧局已全变，以之卦“${changed.name}”及其卦辞“${inlineSentence((changed as any).description || changed.guaCi || '卦辞未载')}”判断后续`;
   }
 }
 
@@ -333,7 +403,7 @@ function buildTraditionalOverview(
   changedGuidance: DailyHexagramGuidance,
   interGuidance: DailyHexagramGuidance,
 ) {
-  const source = inlineSentence(original.description || '卦辞未载');
+  const source = inlineSentence((original as any).description || original.guaCi || '卦辞未载');
   const takingRule = buildTraditionalTakingRule(chart, original, changed);
   if (!chart.changingYaos.length) {
     return `本卦“${original.name}”，卦辞“${source}”。${takingRule}：本卦主“${guidance.theme}”；互卦“${inter.name}”补看内因，落在“${interGuidance.theme}”。`;
@@ -382,12 +452,22 @@ function buildInterpretation(
   };
 }
 
-export function buildDailyHexagramResult(
+export async function buildDailyHexagramResult(
   coinThrows: readonly DailyHexagramCoinThrow[],
   castTime = new Date(),
-): DailyHexagramResult {
+  outputLanguage?: string,
+): Promise<DailyHexagramResult> {
   if (coinThrows.length !== 6) throw new Error('请依初爻至上爻摇满六次。');
-  const chart = generateLiuyao(castTime, { method: 'coins', coinThrows }) as LiuyaoData;
+  const v2Result = await runV2('liuyao', {
+    question: '每日一卦自省与行动建议',
+    divinationTime: wholeSecondIsoNow(castTime),
+    ...(outputLanguage ? { outputLanguage } : {}),
+    liuyao: {
+      method: 'coins',
+      coinThrows: coinThrows.map((t) => ({ coins: [...t.coins], total: t.total })),
+    },
+  });
+  const chart = v2Result.data as LiuyaoData;
   const original = findHexagram(chart.originalName);
   const changed = findHexagram(chart.changedName);
   const inter = findHexagram(chart.interName);
@@ -401,6 +481,7 @@ export function buildDailyHexagramResult(
     guidance,
     changedGuidance,
     interpretation: buildInterpretation(chart, original, changed, inter, guidance, changedGuidance),
+    v2Result,
   };
 }
 

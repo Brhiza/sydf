@@ -9,8 +9,8 @@ import {
 } from './modernAlmanac';
 
 describe('现代黄历时段', () => {
-  it('只向普通用户推荐可实际使用的日间和晚间时段', () => {
-    const result = generateLocalAlmanac({
+  it('只向普通用户推荐可实际使用的日间和晚间时段', async () => {
+    const result = await generateLocalAlmanac({
       mode: 'general',
       topic: 'study-exam',
       startDate: '2026-08-08',
@@ -30,8 +30,8 @@ describe('现代黄历时段', () => {
     });
   });
 
-  it('把个人历中的命理关系转换成可执行的现代提示', () => {
-    const result = generateLocalAlmanac({
+  it('把个人历中的命理关系转换成可执行的现代提示', async () => {
+    const result = await generateLocalAlmanac({
       mode: 'personal',
       topic: 'custom',
       startDate: '2026-08-01',
@@ -63,8 +63,8 @@ describe('现代黄历时段', () => {
     expect(notes.every((note) => !/候选日|地支|年支|日支|需谨慎/.test(note))).toBe(true);
   });
 
-  it('同一天的关系与家庭计划合并展示，不重复占用两行', () => {
-    const result = getModernAlmanacForDate('2026-08-26');
+  it('同一天的关系与家庭计划合并展示，不重复占用两行', async () => {
+    const result = await getModernAlmanacForDate('2026-08-26');
     expect(result).toBeTruthy();
     const relationshipItems = result!.recommended.filter((item) => item.theme === 'relationship');
     expect(relationshipItems).toHaveLength(1);
@@ -83,27 +83,29 @@ describe('现代黄历时段', () => {
     ['2026-01-01', '2026-04-30'],
     ['2026-05-01', '2026-08-31'],
     ['2026-09-01', '2026-12-31'],
-  ])('%s 至 %s 的传统事项都有具体的现代解释，不退回低信息兜底', (startDate, endDate) => {
-    const terms = generateLocalAlmanac({
+  ])('%s 至 %s 的传统事项都有具体的现代解释，不退回低信息兜底', async (startDate, endDate) => {
+    const res = await generateLocalAlmanac({
       mode: 'general',
       topic: 'custom',
       startDate,
       endDate,
-    }).days.flatMap((day) => [...day.recommends, ...day.avoids]);
+    });
+    const terms = res.days.flatMap((day) => [...day.recommends, ...day.avoids]);
     expect(findUnmappedAlmanacTerms(terms)).toEqual([]);
   });
 
-  it('全年现代宜忌不使用只有提醒、没有检查项的空泛句子', () => {
-    const days = [
+  it('全年现代宜忌不使用只有提醒、没有检查项的空泛句子', async () => {
+    const batches = await Promise.all([
       ['2026-01-01', '2026-04-30'],
       ['2026-05-01', '2026-08-31'],
       ['2026-09-01', '2026-12-31'],
-    ].flatMap(([startDate, endDate]) => generateLocalAlmanac({
+    ].map(([startDate, endDate]) => generateLocalAlmanac({
       mode: 'general',
       topic: 'custom',
       startDate,
       endDate,
-    }).days);
+    })));
+    const days = batches.flatMap((r) => r.days);
     const texts = days.flatMap((day) => {
       const modern = modernizeAlmanacDay(day);
       return [

@@ -1,12 +1,12 @@
-import type { MetaphysicsTerm, MetaphysicsTermCategory } from 'mingyu-core/terms';
+import type { MetaphysicsTerm, MetaphysicsTermCategory } from 'mingyu-v2/terms';
 
 export type { MetaphysicsTerm, MetaphysicsTermCategory };
 
-let termsPromise: Promise<MetaphysicsTerm[]> | null = null;
+let termsPromise: Promise<readonly MetaphysicsTerm[]> | null = null;
 
-export function loadMetaphysicsTerms(): Promise<MetaphysicsTerm[]> {
+export function loadMetaphysicsTerms(): Promise<readonly MetaphysicsTerm[]> {
   if (!termsPromise) {
-    termsPromise = import('mingyu-core/terms')
+    termsPromise = import('mingyu-v2/terms')
       .then((module) => module.METAPHYSICS_TERMS)
       .catch((error) => {
         termsPromise = null;
@@ -41,12 +41,12 @@ function termScore(term: MetaphysicsTerm, query: string) {
   return normalizedTermText(term).includes(query) ? 10 : 0;
 }
 
-export function getTermCategories(terms: MetaphysicsTerm[]): MetaphysicsTermCategory[] {
+export function getTermCategories(terms: readonly MetaphysicsTerm[]): MetaphysicsTermCategory[] {
   return [...new Set(terms.map((term) => term.category))];
 }
 
 export function searchMetaphysicsTerms(
-  terms: MetaphysicsTerm[],
+  terms: readonly MetaphysicsTerm[],
   query: string,
   category: MetaphysicsTermCategory | '全部' = '全部',
   limit = 48,

@@ -32,7 +32,7 @@ async function loadTerms() {
   loading.value = true;
   loadFailed.value = false;
   try {
-    terms.value = await loadMetaphysicsTerms();
+    terms.value = [...(await loadMetaphysicsTerms())];
   } catch {
     loadFailed.value = true;
   } finally {

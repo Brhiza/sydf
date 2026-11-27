@@ -1,20 +1,6 @@
-import {
-  getBirthDateValidationMessage,
-  LunarUtil,
-  resolveTrueSolarBirthTime,
-} from 'mingyu-core/calendar';
-import {
-  generateAlmanacSelection,
-  type AlmanacCandidateEvidence,
-  type AlmanacCandidateStatus,
-} from 'mingyu-core/divination/almanac';
-import type {
-  AlmanacData,
-  AlmanacDayCandidate,
-  AlmanacParticipantInput,
-  AlmanacTopic,
-} from 'mingyu-core/types';
-import type { BirthForm } from './divination';
+import { LunarDay, SolarDay } from 'mingyu-v2/calendar';
+import { runV2, type V2CalculateResult } from './mingyuV2';
+import { toV2BaziBirthOrRange, type BirthForm } from './v2Birth';
 import { getCalendarEvents } from './calendarEvents';
 
 export type AlmanacMode = 'general' | 'personal';
@@ -24,6 +10,193 @@ export interface AlmanacProfile extends BirthForm {
   label: string;
 }
 
+export type AlmanacTopic =
+  | 'move'
+  | 'marriage'
+  | 'opening'
+  | 'contract'
+  | 'travel'
+  | 'medical'
+  | 'study'
+  | 'burial'
+  | 'renovation'
+  | 'custom';
+
+export type AlmanacCandidateStatus = '未见已列限制' | '需要核对' | '有明确限制';
+
+export interface AlmanacScreeningReason {
+  source: '事项忌项' | '通用限制' | '参与人关系' | '四离四绝' | '交节' | '事项未明确列宜' | '时段限制';
+  text: string;
+  strength: '明确限制' | '条件提示';
+}
+
+export interface AlmanacScreening {
+  status: AlmanacCandidateStatus;
+  reasons: AlmanacScreeningReason[];
+  limitation: string;
+}
+
+export interface AlmanacBaziMatch {
+  stemElement: string;
+  branchElement: string;
+  scoreDelta: number;
+  participants: Array<{
+    name: string;
+    favorableHits: string[];
+    unfavorableHits: string[];
+  }>;
+  summary: string;
+}
+
+export interface AlmanacMoonPhase {
+  utcDateTime: string;
+  eightPhaseName: string;
+  waxing: boolean;
+  phaseAngleDegrees: number;
+  illuminationFraction: number;
+  previous?: { name: string; utcDateTime: string };
+  current?: { name: string; utcDateTime: string };
+  next?: { name: string; utcDateTime: string };
+}
+
+export interface AlmanacHourCandidate {
+  name: string;
+  range: string;
+  ganzhi: string;
+  twelveStar: string;
+  recommends: string[];
+  avoids: string[];
+  match: { support: string[]; caution: string[]; restriction: string | null };
+  screening: AlmanacScreening;
+  baziMatch?: AlmanacBaziMatch;
+  preference: { withinWorkHours: boolean; preferredTime: boolean };
+}
+
+export interface AlmanacDayCandidate {
+  date: string;
+  weekday: string;
+  lunarDate: string;
+  lunarDateWarning?: string;
+  jieBoundary: string | null;
+  fourTermination: string | null;
+  moonPhase?: AlmanacMoonPhase | null;
+  ganzhi: { year: string; month: string; day: string };
+  dayOfficer: string;
+  twelveStar: string;
+  twentyEightStar: string;
+  nineStar: string;
+  traditionalFacts: {
+    nayin: string;
+    kongWang: string[];
+    fetusGod: string;
+    dailyDirections: {
+      joy: string;
+      wealth: string;
+      mascot: string;
+      yangGui: string;
+      yinGui: string;
+    };
+    twentyEightStar: { name: string; element: string; animal: string; direction: string; luck: string };
+    nineStar: { name: string; fullName: string; color: string; wuxing: string; dipper: string; direction: string };
+    zodiac: string;
+    pengzu: { stem: string; branch: string };
+    annualDirections: Array<{ name: string; branch: string; direction: string }>;
+    limitation: string;
+  };
+  clash: string;
+  recommends: string[];
+  avoids: string[];
+  match: { support: string[]; caution: string[]; restriction: string | null };
+  gods: Array<{ name: string; luck: string; source?: string }>;
+  screening: AlmanacScreening;
+  baziMatch?: AlmanacBaziMatch;
+  preference: { isWeekend: boolean; matchesWeekend: boolean };
+  hours: AlmanacHourCandidate[];
+}
+
+export interface AlmanacParticipantRelationConflict {
+  scope: 'year' | 'day';
+  targetBranch: string;
+  type: '冲' | '刑' | '害' | '破';
+  detail?: string;
+}
+
+export interface AlmanacParticipantProfile {
+  id: string;
+  name: string;
+  dayMaster?: string;
+  basis: { precision: string; excludedSeconds: number; utcTimestamp?: number };
+  variants: Array<{
+    yearBranch: string;
+    dayBranch: string;
+    intervals: Array<{ startTimestamp: number; endTimestamp: number; endExclusive: true }>;
+  }>;
+  relationsByBranch: Array<{
+    candidateBranch: string;
+    stability: '稳定' | '有条件';
+    outcomes: Array<{
+      yearBranch: string;
+      dayBranch: string;
+      conflicts: AlmanacParticipantRelationConflict[];
+    }>;
+  }>;
+  baziUsefulGod?: {
+    dayMaster: string;
+    dayMasterElement: string;
+    incrementStatus: string;
+    favorable: string[];
+    primaryUnfavorable: string[];
+    unfavorable: string[];
+    climateReferenceOrder: string[];
+  };
+  baziUsefulGodNote?: string;
+  limitation: string;
+}
+
+export interface AlmanacRecommendationDay {
+  date: string;
+  weekday: string;
+  lunarDate: string;
+  tier: '优选' | '次选' | '慎用';
+  rankScore: number;
+  huangdao: boolean;
+  dayOfficer: string;
+  keyAuspiciousGods: string[];
+  majorTabooGods: string[];
+  baziMatchSummary?: string;
+  bestHours: Array<{
+    name: string;
+    range: string;
+    ganzhi: string;
+    twelveStar: string;
+    huangdao: boolean;
+    status: string;
+    baziMatchSummary?: string;
+  }>;
+}
+
+export interface AlmanacData {
+  input: Record<string, unknown>;
+  topicLabel: string;
+  keywords: string[];
+  preferences: {
+    weekendPreference: 'any' | 'prefer' | 'avoid';
+    timePreferences: Array<'work-hours' | 'morning' | 'afternoon'>;
+  };
+  page?: { offset: number; limit: number; total: number; nextOffset: number | null };
+  days: AlmanacDayCandidate[];
+  participants: AlmanacParticipantProfile[];
+  recommendations: {
+    preferredDays: AlmanacRecommendationDay[];
+    secondaryDays: AlmanacRecommendationDay[];
+    cautionDays: AlmanacRecommendationDay[];
+    ranked: AlmanacRecommendationDay[];
+    rule: string;
+  };
+  limitations: string[];
+  v2Result?: V2CalculateResult;
+}
+
 export interface LocalAlmanacRequest {
   mode: AlmanacMode;
   topic: AlmanacPurpose | 'custom';
@@ -31,6 +204,16 @@ export interface LocalAlmanacRequest {
   endDate: string;
   profile?: AlmanacProfile | null;
   profiles?: AlmanacProfile[] | null;
+  customKeyword?: string;
+  page?: { offset?: number; limit?: number };
+  includeBaziMatch?: boolean;
+  includeMoonPhase?: boolean;
+  weekendPreference?: 'any' | 'prefer' | 'avoid';
+  timePreferences?: Array<'work-hours' | 'morning' | 'afternoon'>;
+  detailMode?: 'compact' | 'full';
+  schools?: string[];
+  includeClassics?: boolean;
+  outputLanguage?: string;
 }
 
 export interface AlmanacCalendarDateMeta {
@@ -212,14 +395,17 @@ export function getAlmanacCalendarDateMeta(dateKey: string): AlmanacCalendarDate
   if (cached) return cached;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
   if (!match) throw new Error('日期格式不正确。');
-  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0, 0);
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day, 12, 0, 0, 0);
   if (formatDateKey(date) !== dateKey) throw new Error('日期不存在。');
 
   const events = getCalendarEvents(dateKey);
   const event = events[0];
-  const lunar = LunarUtil.getLunar(date);
+  const lunar = SolarDay.fromYmd(year, month, day).getLunarDay();
   const meta: AlmanacCalendarDateMeta = {
-    lunarLabel: `${lunar.monthInChinese}${lunar.dayInChinese}`,
+    lunarLabel: `${lunar.getLunarMonth().getName()}${lunar.getName()}`,
     eventLabel: event?.label || '',
     eventType: event?.type === 'term' ? 'term' : event ? 'festival' : null,
   };
@@ -230,12 +416,18 @@ export function getAlmanacCalendarDateMeta(dateKey: string): AlmanacCalendarDate
 function parseBirth(profile: BirthForm) {
   const [year, month, day] = profile.date.split('-').map(Number);
   const [hour, minute] = profile.time.split(':').map(Number);
-  if (![year, month, day, hour, minute].every(Number.isFinite)) throw new Error('当前案例的出生日期或时间不完整。');
-  return { year, month, day, hour, minute };
-}
-
-function hourIndex(hour: number) {
-  return Math.floor(((hour + 1) % 24) / 2);
+  if (![year, month, day].every(Number.isFinite)) throw new Error('当前案例的出生日期不完整。');
+  const kind = profile.clockKind ?? 'exact';
+  if (kind === 'exact' && (!Number.isFinite(hour) || !Number.isFinite(minute))) {
+    throw new Error('当前案例的出生时间不完整。');
+  }
+  return {
+    year,
+    month,
+    day,
+    hour: Number.isFinite(hour) ? hour : 12,
+    minute: Number.isFinite(minute) ? minute : 0,
+  };
 }
 
 export function getDefaultAlmanacMonth(now = new Date()) {
@@ -304,68 +496,85 @@ export function shiftAlmanacMonth(monthKey: string, amount: number) {
 }
 
 export function isAlmanacProfileComplete(profile?: AlmanacProfile | null) {
-  if (!profile || !/^\d{4}-\d{2}-\d{2}$/.test(profile.date) || !/^\d{2}:\d{2}$/.test(profile.time)) return false;
-  const { year, month, day, hour, minute } = parseBirth(profile);
-  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return false;
-  return !getBirthDateValidationMessage({
-    year,
-    month,
-    day,
-    dateType: profile.dateType,
-    isLeapMonth: profile.dateType === 'lunar' && profile.isLeapMonth,
-  });
+  if (!profile) return false;
+  const kind = profile.clockKind ?? 'exact';
+  if (kind === 'range') {
+    return Boolean(profile.rangeStart && profile.rangeEnd);
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(profile.date)) return false;
+  if (kind === 'exact' && !/^\d{2}:\d{2}$/.test(profile.time)) return false;
+  try {
+    const { year, month, day, hour, minute } = parseBirth(profile);
+    if (year < 1900 || year > 2100) return false;
+    if (kind === 'exact' && (hour < 0 || hour > 23 || minute < 0 || minute > 59)) return false;
+    if (profile.dateType === 'lunar') {
+      LunarDay.fromYmd(year, profile.isLeapMonth ? -Math.abs(month) : month, day).getSolarDay();
+    } else {
+      const solar = SolarDay.fromYmd(year, month, day);
+      if (solar.getYear() !== year || solar.getMonth() !== month || solar.getDay() !== day) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-export function createAlmanacParticipant(profile: AlmanacProfile): AlmanacParticipantInput {
-  const original = parseBirth(profile);
-  let parts = original;
-  let timeIndex = hourIndex(original.hour);
-  let dateType: 'solar' | 'lunar' = profile.dateType;
-  let isLeapMonth = profile.dateType === 'lunar' && profile.isLeapMonth;
-
-  if (profile.timeBasis === 'trueSolar') {
-    const corrected = resolveTrueSolarBirthTime({
-      dateType,
-      ...original,
-      isLeapMonth,
-      longitude: Number(profile.longitude),
-      timezone: Number(profile.timezone) || 8,
-      applyChinaDst: true,
-    });
-    parts = corrected.correctedTime;
-    timeIndex = corrected.timeIndex;
-    dateType = 'solar';
-    isLeapMonth = false;
-  }
-
+export function createAlmanacParticipant(profile: AlmanacProfile) {
+  const normalized: AlmanacProfile = profile.clockKind === 'range'
+    ? { ...profile, clockKind: 'unknown' }
+    : profile;
+  const { birth } = toV2BaziBirthOrRange(normalized);
+  if (!birth) throw new Error('当前案例的出生资料不完整。');
   return {
-    id: profile.id,
     name: profile.name.trim() || profile.label,
-    gender: profile.gender === 'male' ? '男' : '女',
-    year: String(parts.year),
-    month: String(parts.month),
-    day: String(parts.day),
-    timeIndex: String(timeIndex),
-    dateType,
-    isLeapMonth,
+    gender: profile.gender,
+    birth,
   };
 }
 
-export function generateLocalAlmanac(request: LocalAlmanacRequest): AlmanacData {
-  const participants = request.mode === 'personal'
+export async function generateLocalAlmanac(request: LocalAlmanacRequest): Promise<AlmanacData> {
+  const selectedProfiles = request.mode === 'personal'
     ? requirePersonalProfiles(request.profiles?.length ? request.profiles : request.profile ? [request.profile] : [])
-      .map(createAlmanacParticipant)
     : [];
+  const participants = selectedProfiles.map(createAlmanacParticipant);
 
   const purpose = request.topic === 'custom' ? null : requireAlmanacPurpose(request.topic);
+  const coreTopic: AlmanacTopic = purpose?.coreTopic || 'custom';
+  const promptConfig = {
+    ...(request.detailMode ? { detailMode: request.detailMode } : {}),
+    ...(request.schools?.length ? { schools: request.schools } : {}),
+    ...(request.includeClassics !== undefined ? { includeClassics: request.includeClassics } : {}),
+  };
 
-  const result = generateAlmanacSelection({
-    topic: purpose?.coreTopic || 'custom',
+  const v2Result = await runV2('almanac', {
+    question: purpose ? `${purpose.label}择日与时辰评估` : '黄历每日宜忌与时辰评估',
+    topic: coreTopic,
+    ...(coreTopic === 'custom' ? { customKeyword: request.customKeyword?.trim() || '日常' } : {}),
     startDate: request.startDate,
     endDate: request.endDate,
-    participants,
+    ...(request.page ? { page: request.page } : {}),
+    ...(participants.length ? { participants } : {}),
+    includeBaziMatch: request.includeBaziMatch ?? (request.mode === 'personal'),
+    includeMoonPhase: request.includeMoonPhase ?? true,
+    ...(request.weekendPreference ? { weekendPreference: request.weekendPreference } : {}),
+    ...(request.timePreferences?.length ? { timePreferences: request.timePreferences } : {}),
+    ...(request.outputLanguage ? { outputLanguage: request.outputLanguage } : {}),
+    ...(Object.keys(promptConfig).length ? { prompt: promptConfig } : {}),
   });
-  return purpose ? { ...result, topicLabel: purpose.label } : result;
+
+  const rawData = v2Result.data as AlmanacData;
+  const mappedParticipants: AlmanacParticipantProfile[] = (rawData.participants || []).map((participant, index) => ({
+    ...participant,
+    id: selectedProfiles[index]?.id || String(participant.id),
+    dayMaster: participant.baziUsefulGod?.dayMaster,
+  }));
+
+  return {
+    ...rawData,
+    participants: mappedParticipants,
+    topicLabel: purpose ? purpose.label : rawData.topicLabel,
+    v2Result,
+  };
 }
 
 function requirePersonalProfile(profile?: AlmanacProfile | null): AlmanacProfile {
@@ -382,12 +591,8 @@ function requirePersonalProfiles(profiles: Array<AlmanacProfile | null | undefin
   return uniqueProfiles;
 }
 
-export function findAlmanacEvidence(result: AlmanacData, date: string): AlmanacCandidateEvidence | null {
-  return result.evidenceAnalysis?.candidates.find((candidate) => candidate.date === date) || null;
-}
-
-export function getAlmanacCandidateStatus(result: AlmanacData, day: AlmanacDayCandidate): AlmanacCandidateStatus {
-  return findAlmanacEvidence(result, day.date)?.status || (day.cautions.length ? '条件候选' : '可用候选');
+export function getAlmanacCandidateStatus(_result: AlmanacData, day: AlmanacDayCandidate): AlmanacCandidateStatus {
+  return day.screening.status;
 }
 
 function matchAlmanacKeywords(values: string[], keywords: string[]) {
@@ -395,24 +600,26 @@ function matchAlmanacKeywords(values: string[], keywords: string[]) {
 }
 
 export function evaluateAlmanacPurposeDay(
-  result: AlmanacData,
+  _result: AlmanacData,
   day: AlmanacDayCandidate,
   purpose: AlmanacPurpose,
 ): AlmanacPurposeEvaluation {
   const definition = requireAlmanacPurpose(purpose);
-  const evidence = findAlmanacEvidence(result, day.date);
-  const status = getAlmanacCandidateStatus(result, day);
   const matchedRecommends = matchAlmanacKeywords(day.recommends, definition.keywords);
   const matchedAvoids = matchAlmanacKeywords(day.avoids, definition.keywords);
-  const goodGodCount = evidence?.godFacts.filter((fact) => fact.classification === '吉神').length || 0;
-  const badGodCount = evidence?.godFacts.filter((fact) => fact.classification === '凶神').length || 0;
-  const directConflictCount = evidence?.participantConflicts.length || 0;
-  const strongConstraintCount = evidence?.decisionFact.strongConstraintTexts.length || 0;
+  const goodGodCount = day.gods.filter((fact) => fact.luck === '吉').length;
+  const badGodCount = day.gods.filter((fact) => fact.luck === '凶').length;
+  const relevantReasons = day.screening.reasons.filter((reason) => reason.source !== '事项未明确列宜');
+  const directConflictCount = relevantReasons.filter(
+    (reason) => reason.source === '参与人关系' && reason.strength === '明确限制',
+  ).length;
+  const strongConstraintCount = relevantReasons.filter((reason) => reason.strength === '明确限制').length;
+  const hasConditionalWarning = relevantReasons.some((reason) => reason.strength === '条件提示');
 
   let level: AlmanacAuspiceLevel;
-  if (matchedAvoids.length || status === '慎用候选') {
+  if (matchedAvoids.length || strongConstraintCount > 0) {
     level = matchedAvoids.length > 1 || directConflictCount > 0 || strongConstraintCount > 1 ? '不宜' : '慎用';
-  } else if (status === '条件候选') {
+  } else if (hasConditionalWarning) {
     level = '慎用';
   } else if (!matchedRecommends.length) {
     level = '平';

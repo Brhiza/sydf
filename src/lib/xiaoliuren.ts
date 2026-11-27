@@ -1,8 +1,72 @@
-import { generateXiaoliuren } from 'mingyu-core/divination/xiaoliuren';
-import type { XiaoliurenData, XiaoliurenPalaceDetail } from 'mingyu-core/types';
 import { getXiaoliurenThemeImageUrl } from './divinationTheme';
+import { runV2, type V2CalculateResult } from './mingyuV2';
 
-export type XiaoliurenPalaceName = XiaoliurenPalaceDetail['name'];
+export type XiaoliurenPalaceName = '大安' | '留连' | '速喜' | '赤口' | '小吉' | '空亡';
+
+export interface XiaoliurenPalaceDetail {
+  index: number;
+  name: XiaoliurenPalaceName;
+  verse: string;
+}
+
+export interface XiaoliurenData {
+  rule: 'common' | 'duoneng';
+  ruleLabel: string;
+  method: 'time' | 'numbers';
+  methodLabel: string;
+  timestamp: number;
+  lunarMonth: number;
+  lunarDay: number;
+  isLeapMonth: boolean;
+  hourIndex: number;
+  hourLabel: string;
+  ganzhi: { year: string; month: string; day: string; hour: string };
+  calculation: {
+    lunarMonth: number;
+    lunarDay: number;
+    hourNumber: number;
+    monthCount: number;
+    dayCount: number;
+    hourCount: number;
+    monthPalaceIndex: number;
+    dayPalaceIndex: number;
+    hourPalaceIndex: number;
+    dayBoundary: string;
+    leapMonthRule: string;
+    numbers?: [number, number, number];
+  };
+  sequence: {
+    month: XiaoliurenPalaceDetail;
+    day: XiaoliurenPalaceDetail;
+    hour: XiaoliurenPalaceDetail;
+  };
+  primary: XiaoliurenPalaceDetail;
+  palaceOrder: XiaoliurenPalaceDetail[];
+  evidenceAnalysis?: {
+    source: string;
+    steps: Array<{ stage: string; count: number; index: number; palace: string; role: string }>;
+    sanGongAnalysis: {
+      monthToDay: string;
+      dayToHour: string;
+      hourBranchElement: string;
+      tiYongRelation: string;
+      combinationSummary: string;
+    };
+    limitations: string[];
+    interpretationOrder: string[];
+  };
+}
+
+export interface LocalXiaoliurenOptions {
+  rule?: 'common' | 'duoneng';
+  ziHourMode?: '00:00' | '23:00';
+  leapMonthMode?: 'same' | 'next' | 'split-15';
+  numbers?: [number, number, number];
+  question?: string;
+  schools?: string[];
+  includeClassics?: boolean;
+  outputLanguage?: string;
+}
 
 export interface XiaoliurenPresentation {
   tagline: string;
@@ -16,6 +80,7 @@ export interface XiaoliurenPresentation {
 
 export interface LocalXiaoliurenReading {
   data: XiaoliurenData;
+  v2Result?: V2CalculateResult;
   inputValue: string;
   dateLabel: string;
   lunarLabel: string;
@@ -183,15 +248,37 @@ export function parseXiaoliurenInput(value: string) {
   return parsed;
 }
 
-export function calculateLocalXiaoliuren(input: string | Date): LocalXiaoliurenReading {
+export async function calculateLocalXiaoliuren(
+  input: string | Date,
+  options?: LocalXiaoliurenOptions,
+): Promise<LocalXiaoliurenReading> {
   const date = typeof input === 'string' ? parseXiaoliurenInput(input) : input;
   if (Number.isNaN(date.getTime())) throw new Error('起课日期或时间无效。');
-  const data = generateXiaoliuren({ method: 'time', customDate: date });
   const parts = beijingParts(date);
+  const divinationTime = `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:00+08:00`;
+  const xiaoliurenConfig = {
+    ...(options?.rule ? { rule: options.rule } : {}),
+    ...(options?.ziHourMode ? { ziHourMode: options.ziHourMode } : {}),
+    ...(options?.leapMonthMode ? { leapMonthMode: options.leapMonthMode } : {}),
+    ...(options?.numbers ? { numbers: options.numbers } : {}),
+  };
+  const promptConfig = {
+    ...(options?.schools?.length ? { schools: options.schools } : {}),
+    ...(options?.includeClassics !== undefined ? { includeClassics: options.includeClassics } : {}),
+  };
+  const v2Result = await runV2('xiaoliuren', {
+    question: options?.question?.trim() || '当前时刻起小六壬占问',
+    divinationTime,
+    ...(options?.outputLanguage ? { outputLanguage: options.outputLanguage } : {}),
+    ...(Object.keys(xiaoliurenConfig).length ? { xiaoliuren: xiaoliurenConfig } : {}),
+    ...(Object.keys(promptConfig).length ? { prompt: promptConfig } : {}),
+  });
+  const data = v2Result.data as XiaoliurenData;
   const monthLabel = lunarMonths[data.lunarMonth - 1] || String(data.lunarMonth);
   const dayLabel = lunarDays[data.lunarDay - 1] || String(data.lunarDay);
   return {
     data,
+    v2Result,
     inputValue: formatXiaoliurenInput(date),
     dateLabel: `${parts.year}年${Number(parts.month)}月${Number(parts.day)}日`,
     lunarLabel: `农历${data.isLeapMonth ? '闰' : ''}${monthLabel}月${dayLabel} · ${data.hourLabel}`,

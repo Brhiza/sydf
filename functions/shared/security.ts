@@ -8,8 +8,8 @@ export interface ApiSecurityEnv {
   APP_TRUSTED_ORIGINS?: string;
 }
 
-// 盘面最多 26000 字、历史 16000 字、问题 4000 字；按 UTF-8 保留容量，同时限制总请求大小。
-export const MAX_REQUEST_BYTES = 192 * 1024;
+// 盘面最多 48000 字、历史 16000 字、问题 4000 字；按 UTF-8 保留容量，同时限制总请求大小。
+export const MAX_REQUEST_BYTES = 256 * 1024;
 const fallbackRateBuckets = new Map<string, { count: number; expiresAt: number }>();
 
 export class RequestBodyTooLargeError extends Error {

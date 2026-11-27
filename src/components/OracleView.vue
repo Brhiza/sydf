@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Flame, RotateCcw, Sparkles } from 'lucide-vue-next';
-import type { SsgwData } from 'mingyu-core/types';
-import { finishInteractiveSsgw, previewInteractiveSsgw } from '../lib/divination';
+import { finishInteractiveSsgw, previewInteractiveSsgw, type ReadingResult } from '../lib/divination';
+type SsgwData = ReadingResult;
 import { getShengbeiImageUrl } from '../lib/divinationTheme';
 import type { AiInterpretationRequest } from '../lib/ai';
 import AiPromptFallback from './AiPromptFallback.vue';

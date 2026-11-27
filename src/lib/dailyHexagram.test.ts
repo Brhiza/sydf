@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hexagramsData } from 'mingyu-core/divination/hexagram-data';
+import { ZHOUYI_HEXAGRAMS } from 'mingyu-v2/decks';
 import {
   buildDailyHexagramResult,
   createDailyHexagramSession,
@@ -15,6 +15,10 @@ import {
 } from './dailyHexagramDirections';
 
 const youngYang: DailyHexagramCoinThrow = { coins: [3, 2, 2], total: 7 };
+const TRIGRAM_LINES: Record<string, [0 | 1, 0 | 1, 0 | 1]> = {
+  乾: [1, 1, 1], 兑: [1, 1, 0], 离: [1, 0, 1], 震: [1, 0, 0],
+  巽: [0, 1, 1], 坎: [0, 1, 0], 艮: [0, 0, 1], 坤: [0, 0, 0],
+};
 
 describe('每日一卦本地算法', () => {
   it('按三钱正背结果生成六至九的爻值', () => {
@@ -25,8 +29,8 @@ describe('每日一卦本地算法', () => {
     expect(shakeDailyHexagramCoins(() => mixedBits.shift() as 0 | 1)).toEqual({ coins: [3, 2, 3], total: 8 });
   });
 
-  it('由初爻到上爻排出本卦、变卦和动爻', () => {
-    const staticResult = buildDailyHexagramResult(Array.from({ length: 6 }, () => youngYang), new Date(2026, 7, 8, 9, 30));
+  it('由初爻到上爻排出本卦、变卦和动爻', async () => {
+    const staticResult = await buildDailyHexagramResult(Array.from({ length: 6 }, () => youngYang), new Date(2026, 7, 8, 9, 30));
     expect(staticResult.original.name).toBe('乾为天');
     expect(staticResult.changed.name).toBe('乾为天');
     expect(staticResult.chart.changingYaos).toHaveLength(0);
@@ -39,7 +43,7 @@ describe('每日一卦本地算法', () => {
     expect(staticResult.interpretation.movingLines).toHaveLength(0);
     expect(staticResult.interpretation.directions.career.trend).toBeUndefined();
 
-    const changingResult = buildDailyHexagramResult([
+    const changingResult = await buildDailyHexagramResult([
       { coins: [2, 2, 2], total: 6 },
       ...Array.from({ length: 5 }, () => youngYang),
     ], new Date(2026, 7, 8, 9, 30));
@@ -58,8 +62,8 @@ describe('每日一卦本地算法', () => {
     expect(changingResult.interpretation.directions.career.trend?.length).toBeGreaterThan(15);
   });
 
-  it('按动爻数量调整解读重心，并处理全动卦用辞', () => {
-    const fourMoving = buildDailyHexagramResult([
+  it('按动爻数量调整解读重心，并处理全动卦用辞', async () => {
+    const fourMoving = await buildDailyHexagramResult([
       { coins: [2, 2, 2], total: 6 },
       { coins: [3, 3, 3], total: 9 },
       { coins: [2, 2, 2], total: 6 },
@@ -71,7 +75,7 @@ describe('每日一卦本地算法', () => {
     expect(fourMoving.interpretation.focus).toContain('未动的五爻、上爻');
     expect(fourMoving.interpretation.traditionalOverview).toContain('以较低的五爻为主');
 
-    const allMoving = buildDailyHexagramResult(Array.from({ length: 6 }, () => ({
+    const allMoving = await buildDailyHexagramResult(Array.from({ length: 6 }, () => ({
       coins: [3, 3, 3],
       total: 9,
     } as DailyHexagramCoinThrow)), new Date(2026, 7, 8, 9, 30));
@@ -81,8 +85,8 @@ describe('每日一卦本地算法', () => {
     expect(allMoving.interpretation.movingLines).toHaveLength(6);
   });
 
-  it('为 AI 解读提供当天卦象、变化和行动语境', () => {
-    const result = buildDailyHexagramResult([
+  it('为 AI 解读提供当天卦象、变化和行动语境', async () => {
+    const result = await buildDailyHexagramResult([
       { coins: [2, 2, 2], total: 6 },
       ...Array.from({ length: 5 }, () => youngYang),
     ], new Date(2026, 7, 8, 9, 30));
@@ -97,11 +101,11 @@ describe('每日一卦本地算法', () => {
     expect(context).toContain('具体行动建议和应避免的做法');
   });
 
-  it('穷举六十四卦并为每卦提供完整的本地分项解读', () => {
-    const hexagramNames = hexagramsData.map((hexagram) => hexagram.name).sort();
+  it('穷举六十四卦并为每卦提供完整的本地分项解读', async () => {
+    const hexagramNames = ZHOUYI_HEXAGRAMS.map((hexagram) => hexagram.name).sort();
     expect(Object.keys(DAILY_HEXAGRAM_DIRECTIONS).sort()).toEqual(hexagramNames);
 
-    for (const hexagram of hexagramsData) {
+    await Promise.all(ZHOUYI_HEXAGRAMS.map(async (hexagram) => {
       const guidance = getDailyHexagramGuidance(hexagram.name);
       expect(guidance.summary.length, hexagram.name).toBeGreaterThan(10);
       expect(guidance.action.length, hexagram.name).toBeGreaterThan(5);
@@ -112,21 +116,19 @@ describe('每日一卦本地算法', () => {
         expect(guidance.directions[direction].length, `${hexagram.name} · ${direction}`).toBeGreaterThan(15);
       }
 
-      const coinThrows = [
-        ...hexagram.binarySymbol.slice(3, 6),
-        ...hexagram.binarySymbol.slice(0, 3),
-      ]
-        .map((line) => line === '1'
-          ? { coins: [3, 2, 2], total: 7 } as DailyHexagramCoinThrow
-          : { coins: [2, 3, 3], total: 8 } as DailyHexagramCoinThrow);
-      const result = buildDailyHexagramResult(coinThrows, new Date(2026, 7, 8, 9, 30));
+      const lowerLines = TRIGRAM_LINES[hexagram.lower]!;
+      const upperLines = TRIGRAM_LINES[hexagram.upper]!;
+      const coinThrows = [...lowerLines, ...upperLines].map((line) => (line === 1
+        ? { coins: [3, 2, 2], total: 7 } as DailyHexagramCoinThrow
+        : { coins: [2, 3, 3], total: 8 } as DailyHexagramCoinThrow));
+      const result = await buildDailyHexagramResult(coinThrows, new Date(2026, 7, 8, 9, 30));
       expect(result.original.name).toBe(hexagram.name);
       expect(result.interpretation.situation.length, hexagram.name).toBeGreaterThan(35);
       expect(result.interpretation.innerContext.length, hexagram.name).toBeGreaterThan(35);
       expect(result.interpretation.trend.length, hexagram.name).toBeGreaterThan(35);
       expect(result.interpretation.traditionalOverview.length, hexagram.name).toBeGreaterThan(35);
       expect(result.interpretation.plainOverview.length, hexagram.name).toBeGreaterThan(25);
-    }
+    }));
 
     expect(() => getDailyHexagramGuidance('不存在的卦')).toThrow('未找到每日一卦解读');
   });

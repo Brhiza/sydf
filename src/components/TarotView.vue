@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Hash, Hand, RotateCcw, Sparkles } from 'lucide-vue-next';
-import { buildDivinationPrompt } from 'mingyu-core/prompt/divination';
-import { drawTarotSpread, getCardEvidence, tarotCards, tarotSpreads } from 'mingyu-core/divination/tarot';
+import { TAROT_DATA } from 'mingyu-v2/decks';
+import { runV2 } from '../lib/mingyuV2';
 import type { AiCustomConfig, AiPreferences } from '../lib/ai';
+
+const tarotCards = TAROT_DATA.cards;
+const tarotSpreads = TAROT_DATA.spreads as unknown as Record<string, { name: string; count: number; positions: string[] }>;
 import { tarotSpreadOptions, type TarotInterpretationPayload, type TarotReadingResult, type TarotSpreadType } from '../lib/tarot';
 import { getShiyueTarotName, tarotCardBackUrl } from '../lib/tarotDeck';
 import { resolvePromptSchoolIds } from '../lib/promptSchools';
@@ -76,15 +79,14 @@ const partialReading = computed<TarotReadingResult | null>(() => {
       const id = shuffledCardIds.value[number - 1];
       const card = tarotCards.find((item) => item.number === id);
       if (id === undefined || !card) return [];
-      const evidence = getCardEvidence(card.name);
       return [{
         id,
-        position: tarotSpreads[spreadType.value].positions[index] || `牌位 ${index + 1}`,
+        position: tarotSpreads[spreadType.value]?.positions[index] || `牌位 ${index + 1}`,
         name: getShiyueTarotName(id) || card.name,
         reversed: reversedPositions.value[number - 1] || false,
-        keywords: evidence.keywords,
-        element: evidence.element,
-        archetype: evidence.archetype,
+        keywords: card.keywords,
+        element: card.element,
+        archetype: card.archetype,
       }];
     }),
   };
@@ -329,25 +331,31 @@ async function resolveReading() {
       if (!id) throw new Error('抽取的牌位无效，请重新抽牌。');
       return { id, reversed: reversedPositions.value[number - 1] || false };
     });
-    const coreResult = drawTarotSpread(spreadType.value, { manualCards });
-    if (coreResult.cards.length !== requiredCards.value) throw new Error('塔罗排牌返回的数据不完整，请重新抽牌。');
+    const schools = resolvePromptSchoolIds('tarot', props.preferences?.displayLevel, props.preferences?.promptSchoolChoices);
+    const v2Res = await runV2('tarot', {
+      question: question.value.trim(),
+      tarot: {
+        spread: spreadType.value,
+        manualCards,
+        selectionMode: drawMode.value === 'number' ? 'manual' : 'interactive',
+      },
+      ...(schools.length ? { prompt: { schools } } : {}),
+    });
+    const coreResult = v2Res.data as Record<string, any>;
+    if (!Array.isArray(coreResult.cards) || coreResult.cards.length !== requiredCards.value) {
+      throw new Error('塔罗排牌返回的数据不完整，请重新抽牌。');
+    }
     const result: TarotReadingResult = {
       deckType: 'tarot',
       deckName: '塔罗牌',
       spreadType: spreadType.value,
       spreadName: coreResult.spreadName,
-      cards: coreResult.cards.map(card => ({ ...card, name: getShiyueTarotName(card.id) || card.name })),
+      cards: coreResult.cards.map((card: any) => ({ ...card, name: getShiyueTarotName(card.id) || card.name })),
       timestamp: coreResult.timestamp,
       meta: coreResult.meta,
       draw: coreResult.draw,
     };
-    const prompt = buildDivinationPrompt({
-      method: 'tarot',
-      data: coreResult,
-      question: question.value.trim(),
-      isCustomQuestion: true,
-      schools: resolvePromptSchoolIds('tarot', props.preferences?.displayLevel, props.preferences?.promptSchoolChoices),
-    }).trim();
+    const prompt = (v2Res.prompt?.text || '').trim();
     if (!prompt) throw new Error('塔罗解读资料生成失败，请重新抽牌。');
     if (currentRequest !== requestId) return;
     tarotReading.value = result;

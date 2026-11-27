@@ -1,19 +1,29 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import type { AlmanacDayCandidate, AlmanacParticipantProfile } from 'mingyu-core/types';
-import { getPersonalAlmanacChart, getPersonalAlmanacReading } from '../lib/personalAlmanac';
-import type { AlmanacProfile } from '../lib/almanac';
+import { computed, ref, watch } from 'vue';
+import type { AlmanacDayCandidate, AlmanacParticipantProfile, AlmanacProfile } from '../lib/almanac';
+import { getPersonalAlmanacChart, getPersonalAlmanacReading, type PersonalAlmanacBaziChart } from '../lib/personalAlmanac';
 
 const props = defineProps<{ day: AlmanacDayCandidate; participants: AlmanacParticipantProfile[]; profiles: AlmanacProfile[] }>();
-const charts = computed(() => new Map<string, { chart: ReturnType<typeof getPersonalAlmanacChart> | null; error: string }>(props.profiles.map((profile) => {
-  try { return [profile.id, { chart: getPersonalAlmanacChart(profile), error: '' }] as const; }
-  catch (error) { return [profile.id, { chart: null, error: error instanceof Error ? error.message : '出生信息暂时无法解析。' }] as const; }
-})));
+const charts = ref<Map<string, { chart: PersonalAlmanacBaziChart | null; error: string }>>(new Map());
+let chartSeq = 0;
+
+watch(() => props.profiles, async (profiles) => {
+  const seq = ++chartSeq;
+  const entries = await Promise.all(profiles.map(async (profile) => {
+    try {
+      return [profile.id, { chart: await getPersonalAlmanacChart(profile), error: '' }] as [string, { chart: PersonalAlmanacBaziChart | null; error: string }];
+    } catch (error) {
+      return [profile.id, { chart: null, error: error instanceof Error ? error.message : '出生信息暂时无法解析。' }] as [string, { chart: PersonalAlmanacBaziChart | null; error: string }];
+    }
+  }));
+  if (seq === chartSeq) charts.value = new Map(entries);
+}, { immediate: true, deep: true });
+
 const readings = computed(() => props.participants.map((participant) => {
   const context = charts.value.get(participant.id);
   try {
     const reading = context?.chart ? getPersonalAlmanacReading(props.day, participant, context.chart) : null;
-    return { participant, reading, error: reading ? '' : context?.error || '出生信息不完整，暂时无法生成个人解读。' };
+    return { participant, reading, error: reading ? '' : context?.error || '正在加载个人解读…' };
   } catch (error) {
     return { participant, reading: null, error: error instanceof Error ? error.message : '个人解读暂时无法生成。' };
   }

@@ -19,8 +19,8 @@ describe('即时盘前端适配', () => {
     expect(response.result).not.toHaveProperty('gender');
     expect(response.result).not.toHaveProperty('luckInfo');
     const prompt = buildInstantAiPrompt(response, '这件事现在是否适合推进？');
-    expect(prompt).toContain('当前时刻的事件盘');
-    expect(prompt).toContain('不要当作个人出生盘');
+    expect(prompt).toContain('【八字即时盘】');
+    expect(prompt).toContain('【即时四柱】');
     expect(prompt).not.toContain('出生性别');
   });
 

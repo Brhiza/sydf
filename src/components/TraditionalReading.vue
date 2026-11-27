@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { UiSignPoem } from './ui';
-import type {
-  JinkoujueData,
-  LiurenData,
-  LiuyaoData,
-  MeihuaData,
-  QimenData,
-  SsgwData,
-  TaiyiResult,
-  XiaoliurenData,
-} from 'mingyu-core/types';
-import type { WuyunLiuqiResult } from 'mingyu-core/wuyun-liuqi';
-import type { HuangjiJingshiResult } from 'mingyu-core/huangji-jingshi';
 import type { DivinationKind, ReadingResult } from '../lib/divination';
 import { getSsgwCardImageUrl } from '../lib/divinationCardAssets';
+
+type MeihuaData = ReadingResult;
+type LiuyaoData = ReadingResult;
+type SsgwData = ReadingResult;
+type XiaoliurenData = ReadingResult;
+type JinkoujueData = ReadingResult;
+type QimenData = ReadingResult;
+type LiurenData = ReadingResult;
+type TaiyiResult = ReadingResult;
+type WuyunLiuqiResult = ReadingResult;
+type HuangjiJingshiResult = ReadingResult;
 
 const props = defineProps<{
   method: DivinationKind;
@@ -33,7 +32,7 @@ const wuyunLiuqi = computed(() => props.result as WuyunLiuqiResult);
 const huangji = computed(() => props.result as HuangjiJingshiResult);
 const huangjiForecast = computed(() => huangji.value.forecast);
 const huangjiDateTime = computed(() => huangji.value.dateTimeForecast);
-const taiyiScopeLabel = computed(() => ({ year: '年计', month: '月计', day: '日计', hour: '时计' })[taiyi.value.scope]);
+const taiyiScopeLabel = computed(() => ({ year: '年计', month: '月计', day: '日计', hour: '时计' } as Record<string, string>)[String(taiyi.value.scope)] || '');
 const meihuaYaoRows = computed(() => [...meihua.value.yaosDetail].reverse());
 const meihuaHexagrams = computed(() => [
   { label: '主卦', value: meihua.value.mainHexagram },
@@ -54,8 +53,8 @@ const signDetails = computed(() => {
   });
 });
 const qimenPalaces = computed(() => [4, 9, 2, 3, 5, 7, 8, 1, 6]
-  .map((gong) => qimen.value.jiuGongGe.find((palace) => palace.gong === gong))
-  .filter((palace): palace is QimenData['jiuGongGe'][number] => Boolean(palace)));
+  .map((gong) => (qimen.value.jiuGongGe || []).find((palace: any) => palace.gong === gong))
+  .filter((palace): palace is any => Boolean(palace)));
 const jinkouPositions = computed(() => [
   jinkoujue.value.positions.renYuan,
   jinkoujue.value.positions.guiShen,
@@ -96,7 +95,7 @@ const taiyiPalaces = computed(() => {
   return taiyiPalaceLayout.map((item) => ({
     ...item,
     markers: markers.filter((marker) => marker.palace === item.palace),
-    gods: reading.sixteenGods.filter((god) => taiyiPointPalaces[god.branch] === item.palace),
+    gods: (reading.sixteenGods || []).filter((god: any) => taiyiPointPalaces[god.branch] === item.palace),
   }));
 });
 

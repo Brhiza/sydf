@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { ArrowRight, Coins, RotateCcw, Sparkles } from 'lucide-vue-next';
 import { UiBadge, UiButton, UiNotice, UiReadingGrid, UiReadingLead, UiReadingRows, UiReadingSection, UiReadingWorkspace, UiToolPage, UiWorkspaceSurface } from './ui';
 import type { AiInterpretationRequest } from '../lib/ai';
@@ -36,43 +36,32 @@ const emit = defineEmits<{
 const today = new Date();
 const isLocalTesting = import.meta.env.DEV;
 
-function restoreDailyHexagramState(): {
-  session: DailyHexagramSession;
-  result: DailyHexagramResult | null;
-  errorMessage: string;
-} {
-  const fallbackSession = createDailyHexagramSession(today);
-  if (typeof window === 'undefined') {
-    return { session: fallbackSession, result: null, errorMessage: '' };
-  }
-
+async function restoreDailyHexagramState() {
+  if (typeof window === 'undefined') return;
   try {
     const stored = parseDailyHexagramSession(localStorage.getItem(DAILY_HEXAGRAM_STORAGE_KEY), today);
-    const restoredSession = stored || fallbackSession;
-    if (restoredSession.coinThrows.length !== 6) {
-      return { session: restoredSession, result: null, errorMessage: '' };
+    const restoredSession = stored || createDailyHexagramSession(today);
+    session.value = restoredSession;
+    if (restoredSession.coinThrows.length === 6) {
+      result.value = await buildDailyHexagramResult(restoredSession.coinThrows, new Date(restoredSession.startedAt));
     }
-    return {
-      session: restoredSession,
-      result: buildDailyHexagramResult(restoredSession.coinThrows, new Date(restoredSession.startedAt)),
-      errorMessage: '',
-    };
   } catch {
-    return {
-      session: fallbackSession,
-      result: null,
-      errorMessage: '当天记录未能恢复，请重新起卦。',
-    };
+    session.value = createDailyHexagramSession(today);
+    result.value = null;
+    errorMessage.value = '当天记录未能恢复，请重新起卦。';
   }
 }
 
-const initialState = restoreDailyHexagramState();
-const session = ref<DailyHexagramSession>(initialState.session);
-const result = ref<DailyHexagramResult | null>(initialState.result);
+const session = ref<DailyHexagramSession>(createDailyHexagramSession(today));
+const result = ref<DailyHexagramResult | null>(null);
 const pendingThrow = ref<DailyHexagramCoinThrow | null>(null);
-const errorMessage = ref(initialState.errorMessage);
+const errorMessage = ref('');
 const isShaking = ref(false);
 const latestLineIndex = ref(-1);
+
+onMounted(() => {
+  void restoreDailyHexagramState();
+});
 const interpretationRequested = ref(false);
 let shakeTimer: number | null = null;
 
@@ -222,11 +211,11 @@ function persistSession() {
   }
 }
 
-function buildResultIfComplete() {
+async function buildResultIfComplete() {
   errorMessage.value = '';
   if (session.value.coinThrows.length !== 6) return;
   try {
-    result.value = buildDailyHexagramResult(session.value.coinThrows, new Date(session.value.startedAt));
+    result.value = await buildDailyHexagramResult(session.value.coinThrows, new Date(session.value.startedAt));
   } catch (error) {
     result.value = null;
     errorMessage.value = error instanceof Error ? error.message : '卦象计算没有完成。';

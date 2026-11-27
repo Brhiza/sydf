@@ -4,7 +4,7 @@ import { getShiyueTarotCard, getShiyueTarotName, shiyueTarotDeck } from './tarot
 const assetPath = (url: string) => url.split('?')[0];
 
 describe('时月塔罗牌组映射', () => {
-  it('保留 0–77 的传统牌序并映射到 mingyu-core 的 1–78', () => {
+  it('保留 0–77 的传统牌序并映射到 V2 的 1–78', () => {
     expect(shiyueTarotDeck).toHaveLength(78);
     expect(getShiyueTarotCard(1)).toMatchObject({
       coreId: 1,

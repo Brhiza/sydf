@@ -1,5 +1,4 @@
-import { generateAlmanacSelection } from 'mingyu-core/divination/almanac';
-import type { AlmanacDayCandidate } from 'mingyu-core/types';
+import { generateLocalAlmanac, type AlmanacDayCandidate } from './almanac';
 
 export type ModernAlmanacTone = 'recommended' | 'cautious';
 export type ModernAlmanacTheme =
@@ -344,30 +343,22 @@ function modernPersonalConflictNote(name: string, basis: '年支' | '日支', re
 }
 
 export function getModernAlmanacPersonalNotes(day: AlmanacDayCandidate): string[] {
-  const conflictFacts = (day.participantRelationFacts || []).filter((fact) => (
-    fact.scope === '候选日'
-    && (fact.basis === '年支' || fact.basis === '日支')
-    && directPersonalConflictRelations.has(fact.relation as PersonalConflictRelation)
-  ));
-  if (conflictFacts.length) {
-    return unique(conflictFacts.map((fact) => modernPersonalConflictNote(
-      fact.participantName,
-      fact.basis as '年支' | '日支',
-      fact.relation as PersonalConflictRelation,
-    )));
-  }
-
-  return day.participantNotes.flatMap((note) => {
-    const separator = note.indexOf('：');
-    const name = separator >= 0 ? note.slice(0, separator).trim() : '当前参与人';
-    const detail = separator >= 0 ? note.slice(separator + 1) : note;
-    if (!detail.trim() || detail.includes('未见')) return [];
-    return [...detail.matchAll(/([冲刑害破])(生肖\/年支|日支)/g)].map((match) => modernPersonalConflictNote(
-      name || '当前参与人',
-      match[2] === '生肖/年支' ? '年支' : '日支',
-      match[1] as PersonalConflictRelation,
-    ));
+  const reasons = day.screening.reasons.filter((reason) => reason.source === '参与人关系');
+  const notes = reasons.flatMap((reason) => {
+    const separator = reason.text.indexOf('：');
+    const name = separator >= 0 ? reason.text.slice(0, separator).trim() : '当前参与人';
+    const detail = separator >= 0 ? reason.text.slice(separator + 1) : reason.text;
+    return detail.split('、').flatMap((part) => {
+      const match = /(年支|日支).*?(冲|刑|害|破)/.exec(part);
+      if (!match) return [];
+      return [modernPersonalConflictNote(
+        name || '当前参与人',
+        match[1] as '年支' | '日支',
+        match[2] as PersonalConflictRelation,
+      )];
+    });
   });
+  return unique(notes);
 }
 
 export function getModernAlmanacHours(day: AlmanacDayCandidate): ModernAlmanacHour[] {
@@ -375,8 +366,10 @@ export function getModernAlmanacHours(day: AlmanacDayCandidate): ModernAlmanacHo
   return hours.flatMap((hour) => {
     const guidance = auspiciousHourGuidance[hour.twelveStar];
     if (!guidance || !isPracticalHourRange(hour.range)) return [];
-    const personalNote = hour.participantNotes.map(cleanParticipantNote).filter(Boolean).join('；');
-    if (/冲|刑|破|害|不利|慎/.test(personalNote)) return [];
+    const personalReasons = hour.screening.reasons.filter((reason) => reason.source === '参与人关系');
+    if (personalReasons.some((reason) => reason.strength === '明确限制')) return [];
+    const personalNote = hour.baziMatch?.summary
+      || personalReasons.map((reason) => cleanParticipantNote(reason.text)).filter(Boolean).join('；');
     return [{
       name: hourPeriodLabel(hour.range),
       range: formatClockHourRange(hour.range),
@@ -389,9 +382,9 @@ export function getModernAlmanacHours(day: AlmanacDayCandidate): ModernAlmanacHo
 }
 
 function createMoon(day: AlmanacDayCandidate): ModernAlmanacMoon | null {
-  const evidence = day.moonPhaseEvidence;
+  const evidence = day.moonPhase;
   if (!evidence) return null;
-  const percent = Math.round(evidence.illuminationPercent);
+  const percent = Math.round(evidence.illuminationFraction * 100);
   return {
     label: `${evidence.eightPhaseName} · 月面照明约 ${percent}%`,
     detail: evidence.waxing ? '月面亮度正在增加。' : '月面亮度正在减少。',
@@ -431,14 +424,14 @@ export function modernizeAlmanacDay(day: AlmanacDayCandidate): ModernAlmanacResu
   };
 }
 
-export function getModernAlmanacForDate(dateKey: string): ModernAlmanacResult | null {
+export async function getModernAlmanacForDate(dateKey: string): Promise<ModernAlmanacResult | null> {
   if (modernAlmanacCache.has(dateKey)) return modernAlmanacCache.get(dateKey) || null;
   try {
-    const result = generateAlmanacSelection({
+    const result = await generateLocalAlmanac({
+      mode: 'general',
       topic: 'custom',
       startDate: dateKey,
       endDate: dateKey,
-      participants: [],
     });
     const day = result.days.find((item) => item.date === dateKey) || result.days[0];
     const modern = day ? modernizeAlmanacDay(day) : null;

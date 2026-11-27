@@ -1,4 +1,4 @@
-import { calculateSolarTermsForYear, LunarUtil, type SolarTermEvidence } from 'mingyu-core/calendar';
+import { SolarDay, calculateSolarTermsForYear, type SolarTermEvidence } from 'mingyu-v2/calendar';
 
 export type CalendarEventType = 'term' | 'festival' | 'commemoration' | 'taoist' | 'sanshan' | 'birthday';
 
@@ -82,9 +82,12 @@ function formatDateKey(date: Date) {
 function parseDateKey(dateKey: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
   if (!match) throw new Error('日期格式不正确。');
-  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0, 0);
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day, 12, 0, 0, 0);
   if (formatDateKey(date) !== dateKey) throw new Error('日期不存在。');
-  return date;
+  return { year, month, day };
 }
 
 function solarTermsForYear(year: number) {
@@ -106,46 +109,42 @@ function addEvent(events: CalendarEvent[], id: string, label: string, type: Cale
   events.push({ id, label, type });
 }
 
-function addBirthdayEvents(
-  events: CalendarEvent[],
-  dateKey: string,
-  lunar: ReturnType<typeof LunarUtil.getLunar>,
-  profiles: readonly CalendarBirthdayProfile[],
-) {
-  const monthDay = dateKey.slice(5);
-  const isLeapLunarMonth = lunar.monthInChinese.startsWith('闰');
-  profiles.forEach((profile) => {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(profile.date);
-    if (!match) return;
-    const matches = profile.dateType === 'lunar'
-      ? Number(match[2]) === lunar.monthNumber
-        && Number(match[3]) === lunar.dayNumber
-        && Boolean(profile.isLeapMonth) === isLeapLunarMonth
-      : `${match[2]}-${match[3]}` === monthDay;
-    if (!matches) return;
-    const name = profile.label?.trim() || profile.name?.trim() || '案例';
-    addEvent(events, `birthday:${profile.id}`, `${name}生日`, 'birthday');
-  });
-}
-
 export function getCalendarEvents(dateKey: string, profiles: readonly CalendarBirthdayProfile[] = []) {
-  const date = parseDateKey(dateKey);
-  const lunar = LunarUtil.getLunar(date);
+  const { year, month, day } = parseDateKey(dateKey);
+  const lunarDay = SolarDay.fromYmd(year, month, day).getLunarDay();
+  const lunarMonthObj = lunarDay.getLunarMonth();
+  const lunarMonthNumber = Math.abs(lunarMonthObj.getMonthWithLeap());
+  const isLeapLunarMonth = lunarMonthObj.isLeap();
+  const lunarDayNumber = lunarDay.getDay();
+
   const events: CalendarEvent[] = [];
-  const term = solarTermForDate(dateKey, date.getFullYear());
+  const term = solarTermForDate(dateKey, year);
   if (term) addEvent(events, `term:${term.name}`, term.name, 'term');
 
   (fixedSolarEvents[dateKey.slice(5)] || []).forEach(([label, type]) => {
     addEvent(events, `${type}:${dateKey.slice(5)}:${label}`, label, type);
   });
 
-  if (!lunar.monthInChinese.startsWith('闰')) {
-    const lunarKey = `${lunar.monthNumber}-${lunar.dayNumber}`;
+  if (!isLeapLunarMonth) {
+    const lunarKey = `${lunarMonthNumber}-${lunarDayNumber}`;
     (traditionalLunarEvents[lunarKey] || []).forEach((label) => addEvent(events, `festival:${lunarKey}:${label}`, label, 'festival'));
     (taoistLunarEvents[lunarKey] || []).forEach((label) => addEvent(events, `taoist:${lunarKey}:${label}`, label, 'taoist'));
     (sanshanLunarEvents[lunarKey] || []).forEach((label) => addEvent(events, `sanshan:${lunarKey}:${label}`, label, 'sanshan'));
   }
 
-  addBirthdayEvents(events, dateKey, lunar, profiles);
+  const monthDay = dateKey.slice(5);
+  profiles.forEach((profile) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(profile.date);
+    if (!match) return;
+    const matches = profile.dateType === 'lunar'
+      ? Number(match[2]) === lunarMonthNumber
+        && Number(match[3]) === lunarDayNumber
+        && Boolean(profile.isLeapMonth) === isLeapLunarMonth
+      : `${match[2]}-${match[3]}` === monthDay;
+    if (!matches) return;
+    const name = profile.label?.trim() || profile.name?.trim() || '案例';
+    addEvent(events, `birthday:${profile.id}`, `${name}生日`, 'birthday');
+  });
+
   return events;
 }

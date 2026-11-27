@@ -12,19 +12,9 @@ import {
   MapPin,
   Sparkles,
 } from 'lucide-vue-next';
-import {
-  calculateCompatibilityBundle,
-  type CompatibilityBundle,
-  type CompatibilitySystem,
-} from 'mingyu-core/compatibility';
-import {
-  buildAstrolabeSynastryPrompt,
-  buildBaziCompatibilityPrompt,
-  buildCombinedZiweiCompatibilityPrompt,
-  type BaziCompatibilityType,
-} from 'mingyu-core/prompt';
-import type { BirthProfile } from 'mingyu-core/profile';
-import { getBirthDateValidationMessage } from 'mingyu-core/calendar';
+import { LunarDay, SolarDay } from 'mingyu-v2/calendar';
+import { runV2 } from '../lib/mingyuV2';
+import { toV2AstroBirth, toV2BaziBirthOrRange, wholeSecondIsoNow, type BirthForm } from '../lib/v2Birth';
 import {
   type AiConversationMessage,
   type AiCustomConfig,
@@ -42,20 +32,12 @@ import AiReadingActions from './AiReadingActions.vue';
 import ChatMarkdown from './ChatMarkdown.vue';
 import { UiActionBar, UiButton, UiEmptyState, UiNotice, UiPageShell, UiSegmentedControl, UiSelect, UiWorkspaceSurface } from './ui';
 
-interface CompatibilityCase {
+type BaziCompatibilityType = 'marriage' | 'career' | 'friendship' | 'children' | 'parents' | 'siblings';
+type CompatibilitySystem = 'bazi' | 'ziwei' | 'astrolabe';
+
+interface CompatibilityCase extends BirthForm {
   id: string;
   label: string;
-  name: string;
-  gender: 'male' | 'female';
-  date: string;
-  dateType: 'solar' | 'lunar';
-  isLeapMonth: boolean;
-  time: string;
-  timeBasis: 'clock' | 'trueSolar';
-  locationName: string;
-  latitude: string;
-  longitude: string;
-  timezone: string;
 }
 
 type CompatibilityPage = 'selection' | 'chat';
@@ -155,6 +137,21 @@ const compatibilityTypeOptions: CompatibilityTypeOption[] = [
     ],
   },
   {
+    value: 'parents',
+    label: '父母',
+    description: '父母与长辈沟通',
+    focus: '代际沟通、互相理解、界限维护与现实关怀',
+    baziType: 'parents',
+    framework: [
+      { title: '一、关系总论', purpose: '概括代际互动主轴与核心支持基础' },
+      { title: '二、表达与理解差异', purpose: '分析沟通习惯、需求表达与关注重心差异' },
+      { title: '三、情绪与关怀方式', purpose: '分析关心落地的方式与常见误解来源' },
+      { title: '四、责任与生活边界', purpose: '分析家庭分工、资源照顾与自主空间边界' },
+      { title: '五、冲突缓和与长期陪伴', purpose: '说明分歧缓和机制与长期和睦条件' },
+      { title: '六、相处建议', purpose: '给出切实可行的日常沟通与边界做法' },
+    ],
+  },
+  {
     value: 'siblings',
     label: '手足',
     description: '兄弟姐妹关系',
@@ -243,13 +240,16 @@ function caseIssue(profile: CompatibilityCase | null) {
   if (!profile) return '请选择案例。';
   if (!profile.date || !profile.time) return `${profile.label}的出生日期或时间尚未完善。`;
   const [year, month, day] = profile.date.split('-').map(Number);
-  if (getBirthDateValidationMessage({
-    year,
-    month,
-    day,
-    dateType: profile.dateType,
-    isLeapMonth: profile.dateType === 'lunar' && profile.isLeapMonth,
-  })) return `${profile.label}的出生日期无效。`;
+  try {
+    if (profile.dateType === 'lunar') {
+      LunarDay.fromYmd(year, profile.isLeapMonth ? -Math.abs(month) : month, day).getSolarDay();
+    } else {
+      const s = SolarDay.fromYmd(year, month, day);
+      if (s.getYear() !== year || s.getMonth() !== month || s.getDay() !== day) return `${profile.label}的出生日期无效。`;
+    }
+  } catch {
+    return `${profile.label}的出生日期无效。`;
+  }
   if (!profile.locationName.trim() || ![profile.latitude, profile.longitude, profile.timezone].every(isFiniteLocationValue)) {
     return `${profile.label}的出生地点尚未完善。`;
   }
@@ -359,95 +359,19 @@ watch(
   { flush: 'post' },
 );
 
-function toBirthProfile(profile: CompatibilityCase): BirthProfile {
-  const [year, month, day] = profile.date.split('-').map(Number);
-  const [hour, minute] = profile.time.split(':').map(Number);
-  if (![year, month, day, hour, minute].every(Number.isFinite)) {
-    throw new Error(`${profile.label}的出生日期或时间尚未完善。`);
-  }
-  const latitude = Number(profile.latitude);
-  const longitude = Number(profile.longitude);
-  const timezone = Number(profile.timezone);
-  if (![latitude, longitude, timezone].every(Number.isFinite)) {
-    throw new Error(`${profile.label}的出生地点尚未完善。`);
-  }
-  return {
-    id: profile.id,
-    name: profile.label,
-    gender: profile.gender,
-    calendarType: profile.dateType,
-    year,
-    month,
-    day,
-    hour,
-    minute,
-    isLeapMonth: profile.dateType === 'lunar' && profile.isLeapMonth,
-    location: {
-      name: profile.locationName,
-      latitude,
-      longitude,
-      timezone,
-    },
-    useTrueSolarTime: profile.timeBasis === 'trueSolar',
-    applyChinaDst: true,
-  };
-}
-
 function initialQuestion(primary: CompatibilityCase, partner: CompatibilityCase, type: CompatibilityTypeOption) {
   return `请对${primary.label}与${partner.label}进行${type.label}合盘解读，重点分析${type.focus}。`;
 }
 
-function buildCompatibilityPrompt(
-  result: CompatibilityBundle,
-  primary: CompatibilityCase,
-  partner: CompatibilityCase,
-  type: CompatibilityTypeOption,
-) {
-  const primaryZiwei = result.primary.ziwei;
-  const partnerZiwei = result.partner.ziwei;
-  if (!result.primary.bazi || !result.partner.bazi || !result.bazi) throw new Error('八字合盘资料没有生成完整。');
-  if (!primaryZiwei || !partnerZiwei || !result.ziwei) throw new Error('紫微合盘资料没有生成完整。');
-  if (!result.primary.astrolabe || !result.partner.astrolabe || !result.astrolabe) throw new Error('星盘合盘资料没有生成完整。');
-
-  const currentQuestion = initialQuestion(primary, partner, type);
-  const baziSchools = resolvePromptSchoolIds('bazi', props.preferences.displayLevel, props.preferences.promptSchoolChoices);
-  const ziweiSchools = resolvePromptSchoolIds('ziwei', props.preferences.displayLevel, props.preferences.promptSchoolChoices);
-  const astrolabeSchools = resolvePromptSchoolIds('astrolabe', props.preferences.displayLevel, props.preferences.promptSchoolChoices);
-  const baziPrompt = buildBaziCompatibilityPrompt({
-    result1: result.primary.bazi,
-    result2: result.partner.bazi,
-    compatibilityType: type.baziType,
-    person1Name: primary.label,
-    person2Name: partner.label,
-    question: currentQuestion,
-    schools: baziSchools as Parameters<typeof buildBaziCompatibilityPrompt>[0]['schools'],
-  });
-  const ziweiPrompt = buildCombinedZiweiCompatibilityPrompt({
-    primaryPayload: primaryZiwei.payloadByScope.origin,
-    partnerPayload: partnerZiwei.payloadByScope.origin,
-    primaryAstrolabe: primaryZiwei.astrolabe,
-    partnerAstrolabe: partnerZiwei.astrolabe,
-    topic: `${type.label}合盘`,
-    question: currentQuestion,
-    isCustomQuestion: true,
-    primaryName: primary.label,
-    partnerName: partner.label,
-    primaryTrueSolarEvidence: primaryZiwei.trueSolarEvidence,
-    partnerTrueSolarEvidence: partnerZiwei.trueSolarEvidence,
-    schools: ziweiSchools as Parameters<typeof buildCombinedZiweiCompatibilityPrompt>[0]['schools'],
-  });
-  const astrolabePrompt = buildAstrolabeSynastryPrompt({
-    chart1: result.primary.astrolabe,
-    chart2: result.partner.astrolabe,
-    synastry: result.astrolabe,
-    question: currentQuestion,
-    schools: astrolabeSchools,
-  });
-  return compactReadingPrompt([
-    `【八字合盘资料】\n${baziPrompt}`,
-    `【紫微合盘资料】\n${ziweiPrompt}`,
-    `【星盘合盘资料】\n${astrolabePrompt}`,
-  ].join('\n\n'));
+function toBaziSynastryPerson(profile: CompatibilityCase) {
+  const normalized = profile.clockKind === 'range' ? { ...profile, clockKind: 'unknown' as const } : profile;
+  const { birth } = toV2BaziBirthOrRange(normalized);
+  if (!birth) throw new Error(`${profile.label}的出生资料尚未完善。`);
+  return {
+    name: profile.label,
+    gender: profile.gender,
+    ...(birth as Record<string, unknown>),
+  };
 }
 
 function addMessage(role: AiConversationMessage['role'], content: string, failed = false) {
@@ -526,25 +450,56 @@ async function generateInterpretation() {
   const currentRequestId = ++requestId;
   try {
     const systems: CompatibilitySystem[] = ['bazi', 'ziwei', 'astrolabe'];
-    const result = await calculateCompatibilityBundle(
-      toBirthProfile(primary),
-      toBirthProfile(partner),
-      {
-        systems,
-        bazi: { person1Name: primary.label, person2Name: partner.label },
-        ziwei: { person1Name: primary.label, person2Name: partner.label },
-        astrolabe: { includeHouseOverlays: true, maxAspects: 40 },
-        chart: { ziwei: { scopes: ['origin'] } },
-      },
-    );
+    const relationship = type.baziType || 'friendship';
+    const baziSchools = resolvePromptSchoolIds('bazi', props.preferences.displayLevel, props.preferences.promptSchoolChoices);
+    const ziweiSchools = resolvePromptSchoolIds('ziwei', props.preferences.displayLevel, props.preferences.promptSchoolChoices);
+    const astrolabeSchools = resolvePromptSchoolIds('astrolabe', props.preferences.displayLevel, props.preferences.promptSchoolChoices);
+    const nowYear = new Date().getFullYear();
+    const p1Bazi = toBaziSynastryPerson(primary);
+    const p2Bazi = toBaziSynastryPerson(partner);
+    const bothExact = (primary.clockKind ?? 'exact') === 'exact' && (partner.clockKind ?? 'exact') === 'exact';
+
+    const [baziV2, ziweiV2, astroV2] = await Promise.all([
+      runV2('bazi-synastry', {
+        question: firstQuestion,
+        person1: p1Bazi,
+        person2: p2Bazi,
+        relationship,
+        ...(bothExact ? { referenceTime: wholeSecondIsoNow(), syncYears: { startYear: nowYear, endYear: Math.min(2100, nowYear + 2) } } : {}),
+        prompt: { ...(baziSchools.length ? { schools: baziSchools } : {}), detailMode: 'compact' },
+      }),
+      runV2('ziwei-synastry', {
+        question: firstQuestion,
+        person1: { name: primary.label, birth: toV2BaziBirthOrRange(primary.clockKind === 'range' ? { ...primary, clockKind: 'unknown' } : primary).birth!, gender: primary.gender },
+        person2: { name: partner.label, birth: toV2BaziBirthOrRange(partner.clockKind === 'range' ? { ...partner, clockKind: 'unknown' } : partner).birth!, gender: partner.gender },
+        relationship,
+        ...(bothExact ? { referenceTime: wholeSecondIsoNow(), syncYears: { startYear: nowYear, endYear: Math.min(2100, nowYear + 2) } } : {}),
+        prompt: { ...(ziweiSchools.length ? { schools: ziweiSchools } : {}), detailMode: 'compact' },
+      }),
+      runV2('astrolabe-synastry', {
+        question: firstQuestion,
+        person1: toV2AstroBirth(primary),
+        person2: toV2AstroBirth(partner),
+        referenceTime: wholeSecondIsoNow(),
+        syncYears: { startYear: nowYear, endYear: Math.min(2100, nowYear + 2) },
+        options: { includeHouseOverlays: true, includeComposite: true, maxAspects: 40 },
+        prompt: { ...(astrolabeSchools.length ? { schools: astrolabeSchools } : {}) },
+      }),
+    ]);
+
     if (currentRequestId !== requestId) return;
+    const combinedPrompt = compactReadingPrompt([
+      `【八字合盘资料】\n${baziV2.prompt?.text || ''}`,
+      `【紫微合盘资料】\n${ziweiV2.prompt?.text || ''}`,
+      `【星盘合盘资料】\n${astroV2.prompt?.text || ''}`,
+    ].join('\n\n'));
+
     reading.value = {
       summary: `${primary.label}与${partner.label}的${type.label}合盘`,
       data: { primary: primary.label, partner: partner.label, type: type.value, systems },
-      prompt: buildCompatibilityPrompt(result, primary, partner, type),
+      prompt: combinedPrompt,
       method: `${type.label} · 八字、紫微与星盘综合合盘`,
     };
-    if (!result.primary.bazi || !result.partner.bazi) throw new Error('八字合盘资料没有生成完整。');
     const createdAt = Date.now();
     historyRecordId.value = `${createdAt}-compatibility-${Math.random().toString(16).slice(2)}`;
     props.saveHistoryRecord({
@@ -553,8 +508,11 @@ async function generateInterpretation() {
       methodLabel: `${type.label}合盘`,
       question: firstQuestion,
       createdAt,
-      result: result.primary.bazi as ReadingResult,
-      relatedResults: [{ kind: 'bazi', result: result.partner.bazi as ReadingResult }],
+      result: { ...baziV2.data, v2Result: baziV2 } as ReadingResult,
+      relatedResults: [
+        { kind: 'ziwei', result: { ...ziweiV2.data, v2Result: ziweiV2 } as ReadingResult },
+        { kind: 'astrolabe', result: { ...astroV2.data, v2Result: astroV2 } as ReadingResult },
+      ],
       compatibility: {
         type: type.value,
         primaryCaseId: primary.id,

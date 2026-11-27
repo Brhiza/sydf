@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LunarUtil } from 'mingyu-core/calendar';
+import { SolarDay } from 'mingyu-v2/calendar';
 import { getCalendarEvents } from './calendarEvents';
 
 function labelsFor(dateKey: string) {
@@ -33,8 +33,8 @@ describe('当天节日与纪念日', () => {
 
     expect(sanshanDates).toHaveLength(3);
     sanshanDates.forEach(({ date, month, day }) => {
-      const lunar = LunarUtil.getLunar(date);
-      expect([lunar.monthNumber, lunar.dayNumber]).toEqual([month, day]);
+      const lunar = SolarDay.fromYmd(date.getFullYear(), date.getMonth() + 1, date.getDate()).getLunarDay();
+      expect([lunar.getMonth(), lunar.getDay()]).toEqual([month, day]);
     });
   });
 

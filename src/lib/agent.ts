@@ -11,7 +11,7 @@ import type { DivinationKind } from './divination';
 import type { InstantChartType } from './instantChart';
 import { apiEndpoint } from './apiEndpoint';
 
-export type AgentChartKind = 'bazi' | 'ziwei' | 'astrolabe' | 'qizheng' | 'bazi-ziwei';
+export type AgentChartKind = 'bazi' | 'ziwei' | 'astrolabe' | 'qizheng' | 'bazi-ziwei' | 'qimen-lifetime' | 'minglu' | 'bazi-reverse';
 export type AgentQimenScope = 'hour' | 'day' | 'month' | 'year';
 export type AgentQimenLayout = 'zhuanpan' | 'feipan';
 export type AgentQimenJuMethod = 'chaibu' | 'zhirun';
@@ -59,9 +59,9 @@ export interface AgentSelectionRequest {
   aiConfig?: AiCustomConfig;
 }
 
-const chartKinds = new Set<AgentChartKind>(['bazi', 'ziwei', 'astrolabe', 'qizheng', 'bazi-ziwei']);
-const divinationKinds = new Set<DivinationKind>(['meihua', 'liuyao', 'ssgw', 'xiaoliuren', 'jinkoujue', 'qimen', 'liuren', 'taiyi', 'wuyun-liuqi', 'huangji-jingshi', 'almanac']);
-const directlyCastableKinds = new Set<DivinationKind>(['meihua', 'liuyao', 'xiaoliuren', 'jinkoujue', 'qimen', 'liuren', 'taiyi']);
+const chartKinds = new Set<AgentChartKind>(['bazi', 'ziwei', 'astrolabe', 'qizheng', 'bazi-ziwei', 'qimen-lifetime', 'minglu', 'bazi-reverse']);
+const divinationKinds = new Set<DivinationKind>(['meihua', 'liuyao', 'ssgw', 'xiaoliuren', 'jinkoujue', 'qimen', 'liuren', 'taiyi', 'wuyun-liuqi', 'huangji-jingshi', 'almanac', 'random-divination']);
+const directlyCastableKinds = new Set<DivinationKind>(['meihua', 'liuyao', 'xiaoliuren', 'jinkoujue', 'qimen', 'liuren', 'taiyi', 'random-divination']);
 const qimenScopes = new Set<AgentQimenScope>(['hour', 'day', 'month', 'year']);
 const qimenLayouts = new Set<AgentQimenLayout>(['zhuanpan', 'feipan']);
 const qimenJuMethods = new Set<AgentQimenJuMethod>(['chaibu', 'zhirun']);
@@ -70,6 +70,9 @@ const baziFortuneScopes = new Set<AgentBaziFortuneScope>(['natal', 'full', 'dayu
 const ziweiFortuneScopes = new Set<AgentZiweiFortuneScope>(['origin', 'full', 'decadal', 'yearly']);
 const astrolabeFortuneScopes = new Set<AgentAstrolabeFortuneScope>(['natal', 'full', 'yearly', 'monthly', 'daily']);
 const explicitlyNamedTools: Array<{ tool: string; pattern: RegExp }> = [
+  { tool: 'qimen-lifetime', pattern: /奇门终身局|奇门本命局|终身奇门/ },
+  { tool: 'bazi-reverse', pattern: /四柱反推|八字反推|反推生辰/ },
+  { tool: 'minglu', pattern: /个人命录|综合命录/ },
   { tool: 'bazi', pattern: /八字|四柱/ },
   { tool: 'ziwei', pattern: /紫[微薇]|斗数/ },
   { tool: 'astrolabe', pattern: /西方占星|星盘|占星/ },
@@ -85,6 +88,7 @@ const explicitlyNamedTools: Array<{ tool: string; pattern: RegExp }> = [
   { tool: 'huangji-jingshi', pattern: /皇极经世/ },
   { tool: 'almanac', pattern: /黄历|择日/ },
   { tool: 'ssgw', pattern: /三山国王|灵签|求签|抽签/ },
+  { tool: 'random-divination', pattern: /随机起卦|随机占卜|随机选占法/ },
 ];
 
 function inferredYear(question: string, now = new Date()) {
@@ -128,6 +132,9 @@ function inferAstrolabeScope(question: string): AgentAstrolabeFortune {
 
 function namedToolSelection(question: string): AgentToolSelection | null {
   const namedTools = [...new Set(explicitlyNamedTools.filter(({ pattern }) => pattern.test(question)).map(({ tool }) => tool))];
+  if (namedTools.includes('qimen-lifetime')) return { mode: 'chart', chartKind: 'qimen-lifetime' };
+  if (namedTools.includes('bazi-reverse')) return { mode: 'chart', chartKind: 'bazi-reverse' };
+  if (namedTools.includes('minglu')) return { mode: 'chart', chartKind: 'minglu' };
   if (!namedTools.length) return null;
   if (/即时盘|即时排盘|当下盘|此刻起盘|现在起盘|紫占/.test(question)) {
     if (namedTools.length === 2 && namedTools.includes('bazi') && namedTools.includes('ziwei')) return { mode: 'instant', instantChartKind: 'bazi-ziwei' };
@@ -143,6 +150,9 @@ function namedToolSelection(question: string): AgentToolSelection | null {
   if (tool === 'ziwei') return { mode: 'chart', chartKind: 'ziwei', ziweiFortune: inferZiweiScope(question) };
   if (tool === 'astrolabe') return { mode: 'chart', chartKind: 'astrolabe', astrolabeFortune: inferAstrolabeScope(question) };
   if (tool === 'qizheng') return { mode: 'chart', chartKind: 'qizheng' };
+  if (tool === 'qimen-lifetime') return { mode: 'chart', chartKind: 'qimen-lifetime' };
+  if (tool === 'minglu') return { mode: 'chart', chartKind: 'minglu' };
+  if (tool === 'bazi-reverse') return { mode: 'chart', chartKind: 'bazi-reverse' };
   const year = inferredYear(question);
   if (tool === 'qimen') {
     const qimenScope: AgentQimenScope = /年度|全年|今年|明年|年局|年家/.test(question)
