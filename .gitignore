@@ -29,7 +29,6 @@ __pycache__/
 .env.*
 !.env.example
 !.env.*.example
-!.env.android
 .dev.vars
 .dev.vars.*
 !.dev.vars.example
@@ -41,9 +40,7 @@ Thumbs.db
 .idea/
 .vscode/
 
-# Local mingyu-core packages are temporary and are not committed
-vendor/*.tgz
-web-dist/
+# Build output
 assets-dist/
 
 # Local Agent guides
