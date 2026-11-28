@@ -6,7 +6,14 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const sydfRoot = resolve(__dirname, '..');
-const mingyuDir = resolve(process.env.MINGYU_SOURCE_DIR || join(sydfRoot, '../mingyuv2/v2-next'));
+const candidateMingyuDirs = [
+  process.env.MINGYU_SOURCE_DIR,
+  join(sydfRoot, '../mingyuv2/v2-next'),
+  join(sydfRoot, '../mingyu'),
+].filter(Boolean);
+const mingyuDir = resolve(
+  candidateMingyuDirs.find((dir) => existsSync(join(dir, 'vite.config.ts'))) || candidateMingyuDirs[0],
+);
 const targetWebDist = join(sydfRoot, 'web-dist');
 
 if (!existsSync(join(mingyuDir, 'vite.config.ts'))) {
@@ -19,6 +26,12 @@ const buildEnv = {
   VITE_APP_ORIGIN: process.env.VITE_APP_ORIGIN || 'https://sydf.cc',
   VITE_ASSET_ORIGIN: process.env.VITE_ASSET_ORIGIN || 'https://assets.sydf.cc',
   VITE_DEFAULT_THEME: process.env.VITE_DEFAULT_THEME || 'yue',
+  ...(process.env.VITE_APP_SLOGAN ? { VITE_APP_SLOGAN: process.env.VITE_APP_SLOGAN } : {}),
+  ...(process.env.VITE_MERIT_BOX_URL ? { VITE_MERIT_BOX_URL: process.env.VITE_MERIT_BOX_URL } : {}),
+  ...(process.env.VITE_BUILTIN_AI_ENABLED
+    ? { VITE_BUILTIN_AI_ENABLED: process.env.VITE_BUILTIN_AI_ENABLED }
+    : {}),
+  ...(process.env.VITE_CUSTOM_EDITION ? { VITE_CUSTOM_EDITION: process.env.VITE_CUSTOM_EDITION } : {}),
 };
 
 const viteBin = join(mingyuDir, 'node_modules/.bin/vite');

@@ -6,7 +6,7 @@ on:
       - 'assets/**'
       - 'scripts/build-assets.mjs'
   push:
-    branches: [main]
+    branches: [main, v2]
     paths:
       - 'assets/**'
       - 'scripts/build-assets.mjs'
