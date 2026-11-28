@@ -45,5 +45,7 @@ Thumbs.db
 vendor/*.tgz
 web-dist/
 assets-dist/
-docker/data/
-docker/.env
+
+# Local Agent guides
+AGENTS.md
+agent.md
