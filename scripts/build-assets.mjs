@@ -60,27 +60,6 @@ if (existsSync(themesDir)) {
   }
 }
 
-const tarotDir = join(assetsPublicDir, 'card-decks/tarot');
-if (existsSync(tarotDir)) {
-  for (const name of readdirSync(tarotDir).sort()) {
-    if (statSync(join(tarotDir, name)).isDirectory()) {
-      packages[`deck:${name}`] = buildPackageEntry(assetsPublicDir, `card-decks/tarot/${name}`);
-    }
-  }
-}
-
-const lenormandDir = join(assetsPublicDir, 'card-decks/lenormand');
-if (existsSync(lenormandDir)) {
-  for (const name of readdirSync(lenormandDir).sort()) {
-    if (statSync(join(lenormandDir, name)).isDirectory()) {
-      packages[`deck:lenormand-${name}`] = buildPackageEntry(
-        assetsPublicDir,
-        `card-decks/lenormand/${name}`,
-      );
-    }
-  }
-}
-
 const skinsMeta = existsSync(skinsConfigPath)
   ? JSON.parse(readFileSync(skinsConfigPath, 'utf8'))
   : {};
@@ -102,9 +81,6 @@ const headersText = `/*
   Cache-Control: no-cache
 
 /divination-themes/*
-  Cache-Control: public, max-age=31536000, immutable
-
-/card-decks/*
   Cache-Control: public, max-age=31536000, immutable
 `;
 
