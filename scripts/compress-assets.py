@@ -21,12 +21,7 @@ def classify_target(rel_posix: str) -> tuple[tuple[int, int], int, int]:
     ):
         return (360, 540), 76, 36 * 1024
 
-    if len(parts) >= 4 and parts[0] == 'divination-themes' and parts[2] in ('fortune-status', 'xiaoliuren'):
-        return (440, 560), 76, 45 * 1024
-
-    if len(parts) == 3 and parts[0] == 'divination-themes':
-        if name.startswith('banner'):
-            return (1200, 1200), 78, 120 * 1024
+    if len(parts) == 3 and parts[0] == 'divination-themes' and name.startswith('logo'):
         return (512, 512), 78, 120 * 1024
 
     return (1200, 1200), 78, 120 * 1024
