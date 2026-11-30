@@ -534,7 +534,7 @@
     },
     {
       "id": "gpt",
-      "label": "白龙娘",
+      "label": "大白龙",
       "swatches": [
         "#8468f0",
         "#7b96bf",
@@ -694,7 +694,7 @@
     "theme:sacred-milk-dragon": "神圣奶龙 · 皮肤",
     "theme:lan-yu": "大肥鱼 · 皮肤",
     "theme:doujie": "豆姐 · 皮肤",
-    "theme:gpt": "白龙娘 · 皮肤",
+    "theme:gpt": "大白龙 · 皮肤",
     "theme:claude": "克劳德 · 皮肤"
   }
 }
