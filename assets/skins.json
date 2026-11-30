@@ -131,7 +131,7 @@
       }
     },
     {
-      "id": "mo",
+      "id": "dong",
       "label": "东",
       "swatches": [
         "#a46f52",
@@ -196,7 +196,7 @@
       }
     },
     {
-      "id": "xian",
+      "id": "fang",
       "label": "方",
       "swatches": [
         "#477c7b",
@@ -394,13 +394,11 @@
   "packageLabels": {
     "theme:shi": "时 · 皮肤",
     "theme:yue": "月 · 皮肤",
-    "theme:mo": "东 · 皮肤",
-    "theme:xian": "方 · 皮肤",
+    "theme:dong": "东 · 皮肤",
+    "theme:fang": "方 · 皮肤",
     "theme:shanhaijing": "山海经 · 皮肤",
     "theme:lan-yu": "大肥鱼 · 皮肤",
     "deck:doubao": "豆包塔罗 · 牌组",
-    "deck:pleasant-goat": "喜羊羊与灰太狼 · 牌组",
-    "deck:gg-bond": "猪猪侠 · 牌组",
     "deck:sacred-milk-dragon": "神圣奶龙 · 牌组"
   }
 }
