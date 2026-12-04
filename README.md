@@ -19,6 +19,18 @@
 
 所有皮肤均随主题包一体提供配色、图标与塔罗/雷诺曼/神谕卡牌面，切换主题皮肤即自动切换配套牌面，不再单独托管独立牌组。
 
+每套皮肤另含 24 张古弗萨克卢恩符文牌。资源位于 `divination-themes/<皮肤 ID>/cards/runes/01.webp` 至 `24.webp`，按命语的符文编号排列，统一为 360 × 540 WebP。
+
+每套皮肤还包含 45 张紫微牌插画，统一为 360 × 540 WebP。以下路径相对于 `divination-themes/<皮肤 ID>/cards/ziwei-cards/`。
+
+| 路径 | 内容 |
+| :--- | :--- |
+| `01.webp` 至 `28.webp` | 按命语编号排列的 14 主星、8 吉辅与 6 煞曜 |
+| `sihua/{lu,quan,ke,ji}.webp` | 可复用的化禄、化权、化科、化忌插画，随占时四化结果选取 |
+| `combinations/<组合 ID>.webp` | 13 个经典星曜组合的插画，按命语的组合 ID 命名 |
+
+组合插画涵盖杀破狼、机月同梁、紫府同会、日月并明、府相朝垣、禄马交驰、左右同辅、昌曲文曜、魁钺贵助、火贪、铃贪、羊陀夹压和空劫耗散。同一组合 ID 的变体共用一张插画。
+
 「大白龙」为非商业二次创作。角色原设出自 ZipZipPipe（胖次狐），插画参考 lmy414 整理的设定图。78 张塔罗、36 张雷诺曼和 60 张甲子神谕卡均按各自牌意重新构图，每张牌面都有大白龙，采用无字满幅插画。[白龙娘设定图](https://github.com/lmy414/ai-chan-sheets/tree/main/%E8%AE%BE%E5%AE%9A%E5%9B%BE/02_GPT%E5%A8%98_%E7%99%BD%E9%BE%99%E5%A8%98) · [参考素材版权与授权](https://github.com/lmy414/ai-chan-sheets/blob/main/%E7%89%88%E6%9D%83%E4%B8%8E%E6%8E%88%E6%9D%83.md)
 
 「克劳德」是以 ZipZipPipe（胖次狐）的 Claude 娘原设为基础、参考 lmy414 整理的设定图绘制的非商业二次创作。皮肤包含浅深配色、头像、横幅、共用牌背，以及 78 张塔罗、36 张雷诺曼和 60 张甲子神谕卡。三套牌面均为无边框、无文字的满幅画芯。[Claude 娘设定图](https://github.com/lmy414/ai-chan-sheets/tree/main/%E8%AE%BE%E5%AE%9A%E5%9B%BE/11_Claude%E5%A8%98_Anthropic) · [参考素材版权与授权](https://github.com/lmy414/ai-chan-sheets/blob/main/%E7%89%88%E6%9D%83%E4%B8%8E%E6%8E%88%E6%9D%83.md)
