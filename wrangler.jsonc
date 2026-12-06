@@ -1,0 +1,10 @@
+{
+  "name": "sydf-assets",
+  "compatibility_date": "2026-12-06",
+  "assets": {
+    "directory": "./assets/public"
+  },
+  "routes": [
+    { "pattern": "assets.sydf.cc/*", "zone_name": "sydf.cc" }
+  ]
+}

@@ -1,6 +1,6 @@
 # 时月东方 · 静态皮肤资源仓
 
-本仓库配合开源主仓 [Brhiza/mingyu](https://github.com/Brhiza/mingyu)（重构期在 `v2` 分支同步，后续切为默认主分支）使用，零第三方依赖、不承载业务代码，静态视觉皮肤资源通过 Cloudflare Pages 分发至 `https://assets.sydf.cc`。
+本仓库配合开源主仓 [Brhiza/mingyu](https://github.com/Brhiza/mingyu)（重构期在 `v2` 分支同步，后续切为默认主分支）使用，零第三方依赖、不承载业务代码，静态视觉皮肤资源通过 Cloudflare Workers 静态资源（`wrangler.jsonc`）分发至 `https://assets.sydf.cc`。
 
 ## 视觉皮肤
 
@@ -53,7 +53,7 @@
 ## 常用命令
 
 ```bash
-# 生成静态资源哈希清单与跨域头（Cloudflare Pages 输出目录设为 assets/public）
+# 生成静态资源哈希清单与跨域头（输出至 assets/public，供 wrangler.jsonc 静态资源部署）
 node scripts/build-assets.mjs --manifest-only
 
 # 导出可独立部署的资源包到 assets-dist/
