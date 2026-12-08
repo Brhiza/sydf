@@ -683,6 +683,87 @@
           "--border-contrast": "rgba(246, 150, 104, 0.36)"
         }
       }
+    },
+    {
+      "id": "linguang",
+      "label": "粼光",
+      "swatches": [
+        "#10b981",
+        "#c5a059",
+        "#f4fbf7"
+      ],
+      "tokens": {
+        "light": {
+          "--accent": "#10b981",
+          "--accent-strong": "#059669",
+          "--accent-hover": "#047857",
+          "--accent-deep": "#065f46",
+          "--accent-contrast": "#ffffff",
+          "--accent-soft": "rgba(16, 185, 129, 0.12)",
+          "--accent-soft-strong": "rgba(16, 185, 129, 0.21)",
+          "--accent-surface": "rgba(216, 245, 233, 0.94)",
+          "--accent-surface-solid": "#d8f5e9",
+          "--secondary": "#b58d3d",
+          "--secondary-strong": "#8f6d29",
+          "--secondary-soft": "rgba(181, 141, 61, 0.14)",
+          "--secondary-soft-strong": "rgba(181, 141, 61, 0.22)",
+          "--highlight-soft": "rgba(16, 185, 129, 0.16)",
+          "--surface-page": "#f4fbf7",
+          "--surface-page-end": "#eaf5ef",
+          "--surface-base": "#fbfefc",
+          "--surface-base-rgb": "251 254 252",
+          "--surface-panel": "rgba(251, 254, 252, 0.94)",
+          "--surface-elevated": "rgba(255, 255, 255, 0.98)",
+          "--surface-elevated-strong": "rgba(255, 255, 255, 0.99)",
+          "--surface-soft": "rgba(235, 247, 240, 0.95)",
+          "--surface-soft-solid": "#ebf7f0",
+          "--surface-muted": "rgba(227, 242, 234, 0.96)",
+          "--surface-muted-solid": "#e3f2ea",
+          "--surface-overlay": "rgba(251, 254, 252, 0.97)",
+          "--border-soft": "#d2e8dc",
+          "--border-strong": "#a7d5be",
+          "--border-contrast": "rgba(5, 150, 105, 0.32)",
+          "--text-strong": "#0f261f",
+          "--text-primary": "#1a352c",
+          "--text-secondary": "#436257",
+          "--text-muted": "#658076"
+        },
+        "dark": {
+          "--accent": "#34d399",
+          "--accent-strong": "#2ec98e",
+          "--accent-hover": "#52dfa9",
+          "--accent-deep": "#a7f3d0",
+          "--accent-contrast": "#042016",
+          "--accent-soft": "rgba(52, 211, 153, 0.16)",
+          "--accent-soft-strong": "rgba(52, 211, 153, 0.25)",
+          "--accent-surface": "rgba(19, 58, 45, 0.92)",
+          "--accent-surface-solid": "#133a2d",
+          "--secondary": "#dfc17b",
+          "--secondary-strong": "#efd89e",
+          "--secondary-soft": "rgba(223, 193, 123, 0.14)",
+          "--secondary-soft-strong": "rgba(223, 193, 123, 0.22)",
+          "--highlight-soft": "rgba(52, 211, 153, 0.2)",
+          "--surface-page": "#07120e",
+          "--surface-page-end": "#030712",
+          "--surface-base": "#0d1c17",
+          "--surface-base-rgb": "13 28 23",
+          "--surface-panel": "rgba(13, 28, 23, 0.92)",
+          "--surface-elevated": "rgba(18, 38, 31, 0.96)",
+          "--surface-elevated-strong": "rgba(22, 46, 38, 0.98)",
+          "--surface-soft": "rgba(21, 43, 35, 0.94)",
+          "--surface-soft-solid": "#152b23",
+          "--surface-muted": "rgba(27, 54, 44, 0.94)",
+          "--surface-muted-solid": "#1b362c",
+          "--surface-overlay": "rgba(11, 24, 19, 0.97)",
+          "--border-soft": "#1f3b31",
+          "--border-strong": "#2f5748",
+          "--border-contrast": "rgba(52, 211, 153, 0.38)",
+          "--text-strong": "#f0fdf7",
+          "--text-primary": "#e0f2ea",
+          "--text-secondary": "#a5c4b6",
+          "--text-muted": "#7fa394"
+        }
+      }
     }
   ],
   "packageLabels": {
@@ -695,6 +776,7 @@
     "theme:lan-yu": "大肥鱼 · 皮肤",
     "theme:doujie": "豆姐 · 皮肤",
     "theme:gpt": "大白龙 · 皮肤",
-    "theme:claude": "克劳德 · 皮肤"
+    "theme:claude": "克劳德 · 皮肤",
+    "theme:linguang": "粼光 · 皮肤"
   }
 }

@@ -684,6 +684,87 @@
           "--border-contrast": "rgba(246, 150, 104, 0.36)"
         }
       }
+    },
+    {
+      "id": "linguang",
+      "label": "粼光",
+      "swatches": [
+        "#10b981",
+        "#c5a059",
+        "#f4fbf7"
+      ],
+      "tokens": {
+        "light": {
+          "--accent": "#10b981",
+          "--accent-strong": "#059669",
+          "--accent-hover": "#047857",
+          "--accent-deep": "#065f46",
+          "--accent-contrast": "#ffffff",
+          "--accent-soft": "rgba(16, 185, 129, 0.12)",
+          "--accent-soft-strong": "rgba(16, 185, 129, 0.21)",
+          "--accent-surface": "rgba(216, 245, 233, 0.94)",
+          "--accent-surface-solid": "#d8f5e9",
+          "--secondary": "#b58d3d",
+          "--secondary-strong": "#8f6d29",
+          "--secondary-soft": "rgba(181, 141, 61, 0.14)",
+          "--secondary-soft-strong": "rgba(181, 141, 61, 0.22)",
+          "--highlight-soft": "rgba(16, 185, 129, 0.16)",
+          "--surface-page": "#f4fbf7",
+          "--surface-page-end": "#eaf5ef",
+          "--surface-base": "#fbfefc",
+          "--surface-base-rgb": "251 254 252",
+          "--surface-panel": "rgba(251, 254, 252, 0.94)",
+          "--surface-elevated": "rgba(255, 255, 255, 0.98)",
+          "--surface-elevated-strong": "rgba(255, 255, 255, 0.99)",
+          "--surface-soft": "rgba(235, 247, 240, 0.95)",
+          "--surface-soft-solid": "#ebf7f0",
+          "--surface-muted": "rgba(227, 242, 234, 0.96)",
+          "--surface-muted-solid": "#e3f2ea",
+          "--surface-overlay": "rgba(251, 254, 252, 0.97)",
+          "--border-soft": "#d2e8dc",
+          "--border-strong": "#a7d5be",
+          "--border-contrast": "rgba(5, 150, 105, 0.32)",
+          "--text-strong": "#0f261f",
+          "--text-primary": "#1a352c",
+          "--text-secondary": "#436257",
+          "--text-muted": "#658076"
+        },
+        "dark": {
+          "--accent": "#34d399",
+          "--accent-strong": "#2ec98e",
+          "--accent-hover": "#52dfa9",
+          "--accent-deep": "#a7f3d0",
+          "--accent-contrast": "#042016",
+          "--accent-soft": "rgba(52, 211, 153, 0.16)",
+          "--accent-soft-strong": "rgba(52, 211, 153, 0.25)",
+          "--accent-surface": "rgba(19, 58, 45, 0.92)",
+          "--accent-surface-solid": "#133a2d",
+          "--secondary": "#dfc17b",
+          "--secondary-strong": "#efd89e",
+          "--secondary-soft": "rgba(223, 193, 123, 0.14)",
+          "--secondary-soft-strong": "rgba(223, 193, 123, 0.22)",
+          "--highlight-soft": "rgba(52, 211, 153, 0.2)",
+          "--surface-page": "#07120e",
+          "--surface-page-end": "#030712",
+          "--surface-base": "#0d1c17",
+          "--surface-base-rgb": "13 28 23",
+          "--surface-panel": "rgba(13, 28, 23, 0.92)",
+          "--surface-elevated": "rgba(18, 38, 31, 0.96)",
+          "--surface-elevated-strong": "rgba(22, 46, 38, 0.98)",
+          "--surface-soft": "rgba(21, 43, 35, 0.94)",
+          "--surface-soft-solid": "#152b23",
+          "--surface-muted": "rgba(27, 54, 44, 0.94)",
+          "--surface-muted-solid": "#1b362c",
+          "--surface-overlay": "rgba(11, 24, 19, 0.97)",
+          "--border-soft": "#1f3b31",
+          "--border-strong": "#2f5748",
+          "--border-contrast": "rgba(52, 211, 153, 0.38)",
+          "--text-strong": "#f0fdf7",
+          "--text-primary": "#e0f2ea",
+          "--text-secondary": "#a5c4b6",
+          "--text-muted": "#7fa394"
+        }
+      }
     }
   ],
   "packageLabels": {
@@ -696,7 +777,8 @@
     "theme:lan-yu": "大肥鱼 · 皮肤",
     "theme:doujie": "豆姐 · 皮肤",
     "theme:gpt": "大白龙 · 皮肤",
-    "theme:claude": "克劳德 · 皮肤"
+    "theme:claude": "克劳德 · 皮肤",
+    "theme:linguang": "粼光 · 皮肤"
   },
   "packages": {
     "theme:claude": {
@@ -8097,6 +8179,1242 @@
           "path": "/divination-themes/lan-yu/logo.webp",
           "bytes": 25998,
           "hash": "6dcedc111e086b2f7f0f"
+        }
+      ]
+    },
+    "theme:linguang": {
+      "fingerprint": "7eea9681bc214e97c83b",
+      "bytes": 5083942,
+      "files": [
+        {
+          "path": "/divination-themes/linguang/banner.webp",
+          "bytes": 39736,
+          "hash": "58986e67762716e1e1a9"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/01.webp",
+          "bytes": 15582,
+          "hash": "50fc76bbfea6bf62cd18"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/02.webp",
+          "bytes": 14448,
+          "hash": "4d650eac413643323520"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/03.webp",
+          "bytes": 17764,
+          "hash": "48fc8a6d46a0a5fd74ae"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/04.webp",
+          "bytes": 20512,
+          "hash": "07ed073099352df71ed3"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/05.webp",
+          "bytes": 23546,
+          "hash": "3276562029ed9857bc04"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/06.webp",
+          "bytes": 9000,
+          "hash": "bb172951b7aa7d9fbbd6"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/07.webp",
+          "bytes": 18246,
+          "hash": "b22028016713a544b1d1"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/08.webp",
+          "bytes": 13926,
+          "hash": "a11680bdb2ae992beaa5"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/09.webp",
+          "bytes": 14154,
+          "hash": "f51adecb17389d7c0ef4"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/10.webp",
+          "bytes": 19530,
+          "hash": "d4eade1501db41447bfe"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/11.webp",
+          "bytes": 20026,
+          "hash": "119bc90651a24feb6d6f"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/12.webp",
+          "bytes": 15142,
+          "hash": "92ed64e8f506fb736d1e"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/13.webp",
+          "bytes": 18180,
+          "hash": "aee9f21f215b7f5417b4"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/14.webp",
+          "bytes": 30298,
+          "hash": "702f5d59881d54c6904c"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/15.webp",
+          "bytes": 23334,
+          "hash": "cd34e7b5120443b36870"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/16.webp",
+          "bytes": 21062,
+          "hash": "ffed1ebfeeb1b81d30e6"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/17.webp",
+          "bytes": 24166,
+          "hash": "96b58badf194ae9a6b4a"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/18.webp",
+          "bytes": 21156,
+          "hash": "a9e6c5d65b5ef60c071b"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/19.webp",
+          "bytes": 17796,
+          "hash": "628f066e2e76c02017e8"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/20.webp",
+          "bytes": 21562,
+          "hash": "e64a7fb9735404f4d937"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/21.webp",
+          "bytes": 15238,
+          "hash": "9c63edd079da35a00856"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/22.webp",
+          "bytes": 19818,
+          "hash": "ca8df403b9a5954ce3bd"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/23.webp",
+          "bytes": 20346,
+          "hash": "88e3a4f09d7f5f6cfe6d"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/24.webp",
+          "bytes": 16402,
+          "hash": "d6665af862a96f0d81e6"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/25.webp",
+          "bytes": 15724,
+          "hash": "7056b36f3c8c8e2c8e9e"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/26.webp",
+          "bytes": 21674,
+          "hash": "b2743a638ce3b495c121"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/27.webp",
+          "bytes": 15834,
+          "hash": "590fd4f0084587f39c42"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/28.webp",
+          "bytes": 20770,
+          "hash": "f574395cb272e4b3b7d1"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/29.webp",
+          "bytes": 18618,
+          "hash": "febbf7845021586502bc"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/30.webp",
+          "bytes": 19514,
+          "hash": "2c06c189a04fa580685e"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/31.webp",
+          "bytes": 16138,
+          "hash": "2d58df39bf103c7ce127"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/32.webp",
+          "bytes": 21036,
+          "hash": "9b2893f090341ae6314b"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/33.webp",
+          "bytes": 21768,
+          "hash": "a3db997032fee159b4dd"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/34.webp",
+          "bytes": 27444,
+          "hash": "6a20b3b3bb66ed2e27a2"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/35.webp",
+          "bytes": 25732,
+          "hash": "b059ef44f7658c59a48c"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/lenormand/36.webp",
+          "bytes": 16916,
+          "hash": "b643a61ef8857779dd0c"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/01.webp",
+          "bytes": 20656,
+          "hash": "c1cd5a28cdf7c1d7acfa"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/02.webp",
+          "bytes": 31250,
+          "hash": "23d740c145e029b16f8a"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/03.webp",
+          "bytes": 19518,
+          "hash": "983bdac9f702f9d2011c"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/04.webp",
+          "bytes": 19426,
+          "hash": "f2cdacf0281cb1cda7ea"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/05.webp",
+          "bytes": 27790,
+          "hash": "9ff2cc7cbe711bf15189"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/06.webp",
+          "bytes": 25356,
+          "hash": "2552de1cd5660baef869"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/07.webp",
+          "bytes": 20482,
+          "hash": "ebc88866168bc87659aa"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/08.webp",
+          "bytes": 19788,
+          "hash": "15dc25a88a5089a3f86b"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/09.webp",
+          "bytes": 25700,
+          "hash": "a67138fee32bf8cd7d58"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/10.webp",
+          "bytes": 20092,
+          "hash": "d24ccc69b7573a7fc742"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/11.webp",
+          "bytes": 15196,
+          "hash": "3d7d7c3d83a1b3accb30"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/12.webp",
+          "bytes": 16942,
+          "hash": "93cc473fd80ce88cc9a0"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/13.webp",
+          "bytes": 26034,
+          "hash": "da30c3b35d167bb5302d"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/14.webp",
+          "bytes": 22022,
+          "hash": "245520631152b12d93b4"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/15.webp",
+          "bytes": 19064,
+          "hash": "e3c0fd49588bfbd83eaf"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/16.webp",
+          "bytes": 25388,
+          "hash": "a894d4958bfab08a1df8"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/17.webp",
+          "bytes": 18830,
+          "hash": "4bbb351c70177c9032ff"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/18.webp",
+          "bytes": 17402,
+          "hash": "efd9b62c48c8dfa970ab"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/19.webp",
+          "bytes": 18734,
+          "hash": "6567d5f04ae97aa8066a"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/20.webp",
+          "bytes": 25814,
+          "hash": "5bf0b2e878b5ce04aa69"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/21.webp",
+          "bytes": 20418,
+          "hash": "b8d12baa114b8cd69cba"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/22.webp",
+          "bytes": 17740,
+          "hash": "bce20820158fd6dcfe68"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/23.webp",
+          "bytes": 25468,
+          "hash": "3d06e9ec50dee192a527"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/24.webp",
+          "bytes": 25980,
+          "hash": "e12dfb8b51fe0f0f17e5"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/25.webp",
+          "bytes": 16418,
+          "hash": "5dc58488e6b8588204ae"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/26.webp",
+          "bytes": 15620,
+          "hash": "124c1af72f1248b66ff5"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/27.webp",
+          "bytes": 21422,
+          "hash": "2bedfe01f3c91060f688"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/28.webp",
+          "bytes": 27236,
+          "hash": "77848b69c79a11446339"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/29.webp",
+          "bytes": 21438,
+          "hash": "f4e8e75cb3a791bc3a4f"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/30.webp",
+          "bytes": 23160,
+          "hash": "06759944759d00e3e3b8"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/31.webp",
+          "bytes": 21472,
+          "hash": "3f25894ab318c8e70292"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/32.webp",
+          "bytes": 19320,
+          "hash": "afbc0bf4ae990c19e491"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/33.webp",
+          "bytes": 20662,
+          "hash": "857a48f115cb738f912a"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/34.webp",
+          "bytes": 22860,
+          "hash": "a6a4c8680ddfdb49d6a9"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/35.webp",
+          "bytes": 17058,
+          "hash": "c99626fe1dd7bc63fee2"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/36.webp",
+          "bytes": 27458,
+          "hash": "df7bfaebdc92331012aa"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/37.webp",
+          "bytes": 16564,
+          "hash": "581b1d63857beea5323c"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/38.webp",
+          "bytes": 24594,
+          "hash": "ca30d352eae12b617fcb"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/39.webp",
+          "bytes": 21456,
+          "hash": "838810b766e8095e4a85"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/40.webp",
+          "bytes": 19998,
+          "hash": "fa79e0fd76f36378c0b4"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/41.webp",
+          "bytes": 22452,
+          "hash": "d75c9caebcc72164e09b"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/42.webp",
+          "bytes": 19048,
+          "hash": "7c7a210c5c301955d763"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/43.webp",
+          "bytes": 25294,
+          "hash": "7ab73867ac14100091b4"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/44.webp",
+          "bytes": 20190,
+          "hash": "c6ea508392144e14f8bf"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/45.webp",
+          "bytes": 24362,
+          "hash": "5d435f0fb640978beeec"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/46.webp",
+          "bytes": 21760,
+          "hash": "4590a9def31e1c824a8a"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/47.webp",
+          "bytes": 18252,
+          "hash": "38178c718f2cd2a336e6"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/48.webp",
+          "bytes": 16818,
+          "hash": "7cf89b98dad71b1c772e"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/49.webp",
+          "bytes": 22838,
+          "hash": "066c17e5925d9ae7421c"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/50.webp",
+          "bytes": 22486,
+          "hash": "9bc2dba8c679daa39990"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/51.webp",
+          "bytes": 27076,
+          "hash": "f8e7e03e9067af943d86"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/52.webp",
+          "bytes": 25674,
+          "hash": "765e0b9b3fa64ac3f00a"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/53.webp",
+          "bytes": 26296,
+          "hash": "92badf54316ae1fae3c6"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/54.webp",
+          "bytes": 23312,
+          "hash": "9f1e202c30c24dd552d0"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/55.webp",
+          "bytes": 17308,
+          "hash": "2c3f2649eceea5527966"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/56.webp",
+          "bytes": 21454,
+          "hash": "01a74d7abadc29b54c8b"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/57.webp",
+          "bytes": 24598,
+          "hash": "a4bce7dacee1e4d0a959"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/58.webp",
+          "bytes": 32332,
+          "hash": "76a8228641dfb8cd8cb8"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/59.webp",
+          "bytes": 31546,
+          "hash": "4ed3dfc9e28ea04c1142"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/oracle/60.webp",
+          "bytes": 17344,
+          "hash": "bbebdff9e07cff2c95d1"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/01.webp",
+          "bytes": 26548,
+          "hash": "7b6a559f73dab29ca2d2"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/02.webp",
+          "bytes": 30726,
+          "hash": "140475bc6944b84d2825"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/03.webp",
+          "bytes": 23282,
+          "hash": "34d2a6873f29383ba9f0"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/04.webp",
+          "bytes": 20270,
+          "hash": "8b5ba776bcd23d5cc29c"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/05.webp",
+          "bytes": 26740,
+          "hash": "0da8917ff79e8bb80577"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/06.webp",
+          "bytes": 25554,
+          "hash": "cae349ebf53851c102d3"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/07.webp",
+          "bytes": 20798,
+          "hash": "e5e5518d03f63a53b622"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/08.webp",
+          "bytes": 23094,
+          "hash": "b52513ec4d645fb1cd18"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/09.webp",
+          "bytes": 27096,
+          "hash": "21b9f91ae7644755a148"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/10.webp",
+          "bytes": 20256,
+          "hash": "3552da12c5e8c3764ff4"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/11.webp",
+          "bytes": 19542,
+          "hash": "72530989f01ad559ad1d"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/12.webp",
+          "bytes": 18130,
+          "hash": "8b10e3b9c839a581a024"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/13.webp",
+          "bytes": 32202,
+          "hash": "48e90b32a4dc5d15e894"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/14.webp",
+          "bytes": 18898,
+          "hash": "004a83f781887447a61f"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/15.webp",
+          "bytes": 26302,
+          "hash": "9547c4643a9f4675cd64"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/16.webp",
+          "bytes": 14614,
+          "hash": "af44e5f1333b1effaf65"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/17.webp",
+          "bytes": 18020,
+          "hash": "bc49325e63f6af986d7e"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/18.webp",
+          "bytes": 22836,
+          "hash": "5f39385412a48e45aa5d"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/19.webp",
+          "bytes": 16740,
+          "hash": "f698fe224d0dd4ef773d"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/20.webp",
+          "bytes": 16740,
+          "hash": "aa03e2b7df90812d7936"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/21.webp",
+          "bytes": 23958,
+          "hash": "f3ed34090ebb9bb145be"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/22.webp",
+          "bytes": 18104,
+          "hash": "93c98e50d2bdc374b9b6"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/23.webp",
+          "bytes": 26746,
+          "hash": "88bb961a9bc8e2f19179"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/runes/24.webp",
+          "bytes": 15822,
+          "hash": "81f3b7995ea20da044a3"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/000.webp",
+          "bytes": 12268,
+          "hash": "768d426632bbb8780f52"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/001.webp",
+          "bytes": 13838,
+          "hash": "9152e3100b000ad334b4"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/002.webp",
+          "bytes": 15032,
+          "hash": "8621ed12e9d7dc8563f5"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/003.webp",
+          "bytes": 17694,
+          "hash": "31b8a2e413e6d9602185"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/004.webp",
+          "bytes": 19068,
+          "hash": "e3851ca39eb8d5eeb976"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/005.webp",
+          "bytes": 18254,
+          "hash": "802bf1c91f55bcbacd30"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/006.webp",
+          "bytes": 16492,
+          "hash": "4c83eb3f7cd950d5231c"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/007.webp",
+          "bytes": 13258,
+          "hash": "84760b7a5a3fd2c53db6"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/008.webp",
+          "bytes": 19390,
+          "hash": "7274fbf04ffd7dd8c1b7"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/009.webp",
+          "bytes": 22796,
+          "hash": "8d9dc49f60f10c819b88"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/010.webp",
+          "bytes": 18150,
+          "hash": "27128ca6e7488fb66f86"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/011.webp",
+          "bytes": 15460,
+          "hash": "672477ed76917495ef25"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/012.webp",
+          "bytes": 17260,
+          "hash": "b8973deac20e7fce8dd6"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/013.webp",
+          "bytes": 16456,
+          "hash": "4bb68c9bf9e4f4296b07"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/014.webp",
+          "bytes": 14808,
+          "hash": "6b16e346157e12c9b471"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/015.webp",
+          "bytes": 20410,
+          "hash": "869b0bac1c7c42135192"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/016.webp",
+          "bytes": 16508,
+          "hash": "6d45f57905701a0ce382"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/017.webp",
+          "bytes": 14970,
+          "hash": "ec9df5eecbc322977f54"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/018.webp",
+          "bytes": 17680,
+          "hash": "d5fca70dfdcc67b59bd7"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/019.webp",
+          "bytes": 13680,
+          "hash": "3a5d72f3a760b6cceb58"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/020.webp",
+          "bytes": 14826,
+          "hash": "4f12a13e3b7984d5d94b"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/021.webp",
+          "bytes": 15768,
+          "hash": "2c9b6c024324da91e89c"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/022.webp",
+          "bytes": 10788,
+          "hash": "ead5ad773080272053e0"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/023.webp",
+          "bytes": 17632,
+          "hash": "47d2d43cab287e2dd5b1"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/024.webp",
+          "bytes": 19848,
+          "hash": "3f70c796aa82ff103cc4"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/025.webp",
+          "bytes": 22778,
+          "hash": "cc34cef0b9b040e48813"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/026.webp",
+          "bytes": 19766,
+          "hash": "fb0748083e8ea833af82"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/027.webp",
+          "bytes": 21180,
+          "hash": "7d4730f09a382f7829fb"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/028.webp",
+          "bytes": 17032,
+          "hash": "03cb568d2b14fcc6c598"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/029.webp",
+          "bytes": 16674,
+          "hash": "66f17c4f27bc0675118f"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/030.webp",
+          "bytes": 20682,
+          "hash": "6d5a37a0b72209340d32"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/031.webp",
+          "bytes": 22770,
+          "hash": "c7bcba62c4c64e28eeff"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/032.webp",
+          "bytes": 15280,
+          "hash": "a35e79e033934790a3f7"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/033.webp",
+          "bytes": 17970,
+          "hash": "af52fddbaa8384ff79ec"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/034.webp",
+          "bytes": 17500,
+          "hash": "2926cc8839946ebb7bb6"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/035.webp",
+          "bytes": 20096,
+          "hash": "b0bf49d5d65e86fae3ed"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/036.webp",
+          "bytes": 22006,
+          "hash": "079233b54e7f28d81328"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/037.webp",
+          "bytes": 20946,
+          "hash": "7c03fb6de78da9358a8d"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/038.webp",
+          "bytes": 23072,
+          "hash": "341a35ec469d2e1ca154"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/039.webp",
+          "bytes": 19190,
+          "hash": "81a0d84111de69ed7bc4"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/040.webp",
+          "bytes": 24490,
+          "hash": "d97c21521bd213c5c1bd"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/041.webp",
+          "bytes": 29242,
+          "hash": "a1f7f2cb36e4290a6eca"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/042.webp",
+          "bytes": 17238,
+          "hash": "3cfc08be9c4f7a077cd5"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/043.webp",
+          "bytes": 21630,
+          "hash": "4f653bf30c06c660e342"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/044.webp",
+          "bytes": 20856,
+          "hash": "1088738c77cdc5d02236"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/045.webp",
+          "bytes": 18302,
+          "hash": "8411ffee95fa6d5b1fca"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/046.webp",
+          "bytes": 16620,
+          "hash": "44badcb7d242ea2baa31"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/047.webp",
+          "bytes": 22824,
+          "hash": "d40a5cc586147950c52b"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/048.webp",
+          "bytes": 18838,
+          "hash": "5e678c000bd376797206"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/049.webp",
+          "bytes": 18284,
+          "hash": "ddcd2bbaf797860c7538"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/050.webp",
+          "bytes": 16112,
+          "hash": "9ec7cf314f28c78a01ea"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/051.webp",
+          "bytes": 18898,
+          "hash": "2da3b207f040b9ea5a51"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/052.webp",
+          "bytes": 17172,
+          "hash": "0ade9708b855819aa470"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/053.webp",
+          "bytes": 20576,
+          "hash": "326a4220f2fff378e32a"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/054.webp",
+          "bytes": 18320,
+          "hash": "94b7ecce75673003b2bc"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/055.webp",
+          "bytes": 20044,
+          "hash": "45fb22df189e95776e32"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/056.webp",
+          "bytes": 18000,
+          "hash": "175594ca42ad714514c5"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/057.webp",
+          "bytes": 17064,
+          "hash": "b90832a52bca72d006ed"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/058.webp",
+          "bytes": 15196,
+          "hash": "fe31120cba10f4460caa"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/059.webp",
+          "bytes": 19778,
+          "hash": "1d2c1eed851971cb846c"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/060.webp",
+          "bytes": 15266,
+          "hash": "bf930a70a310e1e38f62"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/061.webp",
+          "bytes": 13158,
+          "hash": "bbdb6b7d17d3ca3e6700"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/062.webp",
+          "bytes": 20410,
+          "hash": "54eb609c5d909e0e17e7"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/063.webp",
+          "bytes": 23644,
+          "hash": "d3ae8601535d72052c34"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/064.webp",
+          "bytes": 18208,
+          "hash": "80e2fc85de7bf95b71f7"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/065.webp",
+          "bytes": 21938,
+          "hash": "a2ab2ced1bb11283cf24"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/066.webp",
+          "bytes": 28696,
+          "hash": "b6774d220c893605d181"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/067.webp",
+          "bytes": 24798,
+          "hash": "98cf394aa38807fe4082"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/068.webp",
+          "bytes": 33892,
+          "hash": "3b34cc249022e48e82d9"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/069.webp",
+          "bytes": 24394,
+          "hash": "231d5cbeb46e35a0b0b4"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/070.webp",
+          "bytes": 22350,
+          "hash": "e6f744869eeebdf9deca"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/071.webp",
+          "bytes": 27134,
+          "hash": "24c100be6b45a9c9db10"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/072.webp",
+          "bytes": 24094,
+          "hash": "803f59567718dcafb91d"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/073.webp",
+          "bytes": 29726,
+          "hash": "a5e67908e28eed38a1b3"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/074.webp",
+          "bytes": 19438,
+          "hash": "d4e8ab5c29714aec7632"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/075.webp",
+          "bytes": 24864,
+          "hash": "c14f916f82fd7d73983e"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/076.webp",
+          "bytes": 25132,
+          "hash": "ad5c0a9f02afd6c1046c"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/077.webp",
+          "bytes": 29584,
+          "hash": "bf41c1e8bac31bca1983"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/tarot/back.webp",
+          "bytes": 13764,
+          "hash": "54c6786ec0fb3c4dc691"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/01.webp",
+          "bytes": 18434,
+          "hash": "4aa970ebabfd69027f2e"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/02.webp",
+          "bytes": 14966,
+          "hash": "547e7fc2de34de7dfae6"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/03.webp",
+          "bytes": 14372,
+          "hash": "e792bc11cf76499d1fef"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/04.webp",
+          "bytes": 16350,
+          "hash": "8e5a48b105f274e8da7f"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/05.webp",
+          "bytes": 15388,
+          "hash": "0a1b1856bb26f06f690b"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/06.webp",
+          "bytes": 16058,
+          "hash": "05d4089e2b32ce1168ee"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/07.webp",
+          "bytes": 20522,
+          "hash": "16cf0db29579c7319d8d"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/08.webp",
+          "bytes": 19964,
+          "hash": "13ec28f63162e2c5d464"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/09.webp",
+          "bytes": 17090,
+          "hash": "9a220286ba2b9acc4f5b"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/10.webp",
+          "bytes": 26340,
+          "hash": "b92799d46198ba8cbae8"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/11.webp",
+          "bytes": 17558,
+          "hash": "0e9674a2d8790369f1af"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/12.webp",
+          "bytes": 26614,
+          "hash": "b15eea4e1e14da7917ca"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/13.webp",
+          "bytes": 23982,
+          "hash": "2ab80ecd6f291e3fb4b2"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/14.webp",
+          "bytes": 22116,
+          "hash": "71945c61bb014b7231a8"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/15.webp",
+          "bytes": 23648,
+          "hash": "8b0a1896a99007759bf8"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/16.webp",
+          "bytes": 23092,
+          "hash": "51739837d3da451528f1"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/17.webp",
+          "bytes": 21792,
+          "hash": "9a75798b5d875f189ab2"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/18.webp",
+          "bytes": 20248,
+          "hash": "0195bd05eb82f37b6b54"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/19.webp",
+          "bytes": 16018,
+          "hash": "9b375deb453253d2ebd4"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/20.webp",
+          "bytes": 24128,
+          "hash": "68a73df588b628c14c05"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/21.webp",
+          "bytes": 21752,
+          "hash": "d2a2d1755ca26de5fed6"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/22.webp",
+          "bytes": 22778,
+          "hash": "9a0797abcafcf3afa5f4"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/23.webp",
+          "bytes": 18814,
+          "hash": "04a8c8c5b1936e08258b"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/24.webp",
+          "bytes": 19810,
+          "hash": "453ddd25ab363c32a54b"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/25.webp",
+          "bytes": 18096,
+          "hash": "756a975f4ffb19122965"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/26.webp",
+          "bytes": 19442,
+          "hash": "caf061613e75164e429d"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/27.webp",
+          "bytes": 14444,
+          "hash": "625998bd07f52bfefddf"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/28.webp",
+          "bytes": 24448,
+          "hash": "aabe6ecce8e721a17bb7"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/combinations/chang-qu.webp",
+          "bytes": 18226,
+          "hash": "f43e8a60de5af918ba38"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/combinations/fu-xiang.webp",
+          "bytes": 27028,
+          "hash": "71c2450d1df377d5a44b"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/combinations/huo-tan.webp",
+          "bytes": 21378,
+          "hash": "d0c02b775377c79518d8"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/combinations/ji-yue-tong-liang.webp",
+          "bytes": 22826,
+          "hash": "2ec279e943c6562a8c42"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/combinations/kong-jie.webp",
+          "bytes": 18968,
+          "hash": "be45a3184d9a8c807786"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/combinations/kui-yue.webp",
+          "bytes": 20218,
+          "hash": "4e6379b602abedaece40"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/combinations/ling-tan.webp",
+          "bytes": 21766,
+          "hash": "c090893b9c0abea0ca78"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/combinations/lu-ma.webp",
+          "bytes": 27310,
+          "hash": "f6c2766006fbf3192566"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/combinations/ri-yue.webp",
+          "bytes": 22414,
+          "hash": "d3f75924cbd6a2bbdca8"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/combinations/sha-po-lang.webp",
+          "bytes": 23848,
+          "hash": "ccce327363a2da29f54f"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/combinations/yang-tuo.webp",
+          "bytes": 16624,
+          "hash": "3b530efd9c19198c22c1"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/combinations/zi-fu.webp",
+          "bytes": 21098,
+          "hash": "dfed1f45cb0377ca50d7"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/combinations/zuo-you.webp",
+          "bytes": 22874,
+          "hash": "75726aec060bc0fb0f5f"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/sihua/ji.webp",
+          "bytes": 21544,
+          "hash": "bcef613e27cf8c1b57e6"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/sihua/ke.webp",
+          "bytes": 17252,
+          "hash": "05d07fcc19a17edbffca"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/sihua/lu.webp",
+          "bytes": 21692,
+          "hash": "50c7b37771839569fa29"
+        },
+        {
+          "path": "/divination-themes/linguang/cards/ziwei-cards/sihua/quan.webp",
+          "bytes": 25862,
+          "hash": "3b4575565d6c85417766"
+        },
+        {
+          "path": "/divination-themes/linguang/logo.webp",
+          "bytes": 28078,
+          "hash": "b219be17a71f1aac733a"
         }
       ]
     },
